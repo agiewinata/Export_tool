@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import { api, type Deal, type DealInput } from '../api';
+import { fmt, moneyShort } from '../format';
+import { useApp, useLoad } from '../state';
+import { Banner, Dialog, Field, Loading, PageHead } from '../components/ui';
+import { Icon } from '../components/Icon';
+
+export const STAGES = ['Found', 'Contacted', 'Samples sent', 'Negotiating', 'Won', 'Lost'];
+
+const value = (d: Deal | DealInput) => d.tonnes * 1000 * d.price_usd_kg;
+
+export function DealsPage() {
+  const { meta, toast } = useApp();
+  const { data, error, loading, setData } = useLoad<{ deals: Deal[] }>('/api/deals');
+  const [editing, setEditing] = useState<Deal | 'new' | null>(null);
+  const deals = data?.deals ?? [];
+  const open = deals.filter((d) => d.stage < 4);
+
+  const put = (d: Deal) => setData((x) => (x ? { deals: x.deals.some((y) => y.id === d.id) ? x.deals.map((y) => (y.id === d.id ? d : y)) : [d, ...x.deals] } : { deals: [d] }));
+
+  async function move(d: Deal, stage: number) {
+    put({ ...d, stage });
+    try {
+      put(await api<Deal>(`/api/deals/${d.id}`, { method: 'PATCH', body: { stage } }));
+    } catch (e) {
+      put(d);
+      toast((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="pad">
+      <PageHead title="Deals" actions={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" size={16} />Add deal</button>}>
+        {open.length} open, worth about {moneyShort(open.reduce((n, d) => n + value(d), 0))}. Buyers you add from the Buyers page land in Found.
+      </PageHead>
+      {error && <Banner tone="bad">{error}</Banner>}
+      {loading && !data && <Loading />}
+      {data && (
+        <div className="kanban">
+          {STAGES.map((label, stage) => {
+            const col = deals.filter((d) => d.stage === stage);
+            return (
+              <section className="col" key={label} aria-labelledby={`st${stage}`}>
+                <h3 id={`st${stage}`}>{label} <span>{col.length}</span></h3>
+                {col.length === 0 && <p className="faint colempty">None</p>}
+                {col.map((d) => (
+                  <article className="deal" key={d.id}>
+                    <button className="dealname" onClick={() => setEditing(d)}>{d.buyer}</button>
+                    <p>{meta.products.find((p) => p.id === d.product)?.name ?? d.product}{d.buyer_country ? `, ${meta.markets.find((m) => m.iso3 === d.buyer_country)?.name ?? d.buyer_country}` : ''}</p>
+                    {d.next_step && <p className="nx">Next: {d.next_step}</p>}
+                    <div className="mv">
+                      <button onClick={() => move(d, stage - 1)} disabled={stage === 0} aria-label={`Move ${d.buyer} back to ${STAGES[stage - 1] ?? ''}`}><Icon name="left" size={16} /></button>
+                      <span className="v">{d.tonnes ? `${fmt(d.tonnes, 1)} t` : ''}{d.tonnes && d.price_usd_kg ? `, ${moneyShort(value(d))}` : ''}</span>
+                      <button onClick={() => move(d, stage + 1)} disabled={stage === STAGES.length - 1} aria-label={`Move ${d.buyer} on to ${STAGES[stage + 1] ?? ''}`}><Icon name="right" size={16} /></button>
+                    </div>
+                  </article>
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
+      <Dialog open={editing !== null} title={editing === 'new' ? 'Add deal' : 'Edit deal'} onClose={() => setEditing(null)}>
+        <DealForm
+          initial={editing === 'new' ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSaved={(d) => { put(d); setEditing(null); }}
+          onDeleted={(id) => { setData((x) => (x ? { deals: x.deals.filter((y) => y.id !== id) } : x)); setEditing(null); }}
+        />
+      </Dialog>
+    </div>
+  );
+}
+
+function DealForm({ initial, onSaved, onDeleted, onCancel }: { initial: Deal | null; onSaved: (d: Deal) => void; onDeleted: (id: number) => void; onCancel: () => void }) {
+  const { meta, toast } = useApp();
+  const [v, setV] = useState<DealInput>(() => initial
+    ? { buyer: initial.buyer, buyer_country: initial.buyer_country, contact: initial.contact, product: initial.product, tonnes: initial.tonnes, price_usd_kg: initial.price_usd_kg, stage: initial.stage, next_step: initial.next_step }
+    : { buyer: '', buyer_country: 'MYS', contact: '', product: 'coffee', tonnes: 0, price_usd_kg: 0, stage: 0, next_step: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof DealInput>(k: K, x: DealInput[K]) => setV((y) => ({ ...y, [k]: x }));
+
+  return (
+    <form className="fgrid" noValidate onSubmit={async (e) => {
+      e.preventDefault();
+      if (!v.buyer.trim()) { setErr('Who is the buyer?'); return; }
+      setBusy(true);
+      try {
+        onSaved(initial ? await api<Deal>(`/api/deals/${initial.id}`, { method: 'PATCH', body: v }) : await api<Deal>('/api/deals', { method: 'POST', body: v }));
+        toast(initial ? 'Deal saved' : 'Deal added');
+      } catch (x) { toast((x as Error).message); } finally { setBusy(false); }
+    }}>
+      <Field label="Buyer" error={err} span><input value={v.buyer} onChange={(e) => { set('buyer', e.target.value); setErr(''); }} maxLength={160} /></Field>
+      <Field label="Country">
+        <select value={v.buyer_country} onChange={(e) => set('buyer_country', e.target.value)}>
+          {meta.markets.map((m) => <option key={m.iso3} value={m.iso3}>{m.name}</option>)}
+        </select>
+      </Field>
+      <Field label="Product">
+        <select value={v.product} onChange={(e) => set('product', e.target.value)}>
+          {meta.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </Field>
+      <Field label="Tonnes"><input type="number" min={0} step="any" value={v.tonnes || ''} onChange={(e) => set('tonnes', Number(e.target.value))} /></Field>
+      <Field label="Price per kg (USD)"><input type="number" min={0} step="any" value={v.price_usd_kg || ''} onChange={(e) => set('price_usd_kg', Number(e.target.value))} /></Field>
+      <Field label="Stage">
+        <select value={v.stage} onChange={(e) => set('stage', Number(e.target.value))}>
+          {STAGES.map((s, i) => <option key={s} value={i}>{s}</option>)}
+        </select>
+      </Field>
+      <Field label="Next step"><input value={v.next_step} onChange={(e) => set('next_step', e.target.value)} maxLength={300} /></Field>
+      <Field label="Contact" hint="Email, phone or website" span><input value={v.contact} onChange={(e) => set('contact', e.target.value)} maxLength={300} /></Field>
+      <div className="factions span">
+        {initial && <button type="button" className="btn s danger" onClick={async () => {
+          if (!window.confirm(`Delete the deal with ${initial.buyer}?`)) return;
+          try { await api(`/api/deals/${initial.id}`, { method: 'DELETE' }); onDeleted(initial.id); toast('Deal deleted'); } catch (x) { toast((x as Error).message); }
+        }}>Delete</button>}
+        <span className="grow" />
+        <button type="button" className="btn s" onClick={onCancel}>Cancel</button>
+        <button className="btn" disabled={busy}>{initial ? 'Save deal' : 'Add deal'}</button>
+      </div>
+    </form>
+  );
+}

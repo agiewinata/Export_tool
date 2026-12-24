@@ -1,0 +1,4 @@
+{
+  "_note": "Built from the field names in Terminal49's API reference (Get a vessel using the IMO). Not live data.",
+  "data": {"id": "v1", "type": "vessel", "attributes": {"name": "MSC ANISHA R.", "imo": "9227297", "mmsi": "636092932", "latitude": 2.1, "longitude": 104.6, "nautical_speed_knots": 14.2, "navigational_heading_degrees": 315, "position_timestamp": "2024-06-12T10:00:00Z"}}
+}

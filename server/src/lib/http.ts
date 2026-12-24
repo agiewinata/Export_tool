@@ -1,0 +1,87 @@
+import { config } from '../config.js';
+
+export class SourceError extends Error {
+  constructor(
+    public source: string,
+    message: string,
+    public status?: number,
+  ) {
+    super(message);
+    this.name = 'SourceError';
+  }
+}
+
+export interface FetchOpts {
+  source: string;
+  method?: string;
+  headers?: Record<string, string>;
+  body?: string;
+  timeoutMs?: number;
+  retries?: number;
+}
+
+export type FetchFn = typeof fetch;
+let fetchImpl: FetchFn = (...args) => fetch(...args);
+
+/** Tests swap the network for recorded responses */
+export function setFetch(fn: FetchFn): void {
+  fetchImpl = fn;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function fetchText(url: string, opts: FetchOpts): Promise<{ status: number; text: string }> {
+  const retries = opts.retries ?? 1;
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20_000);
+    try {
+      const res = await fetchImpl(url, {
+        method: opts.method ?? 'GET',
+        headers: { 'User-Agent': config.userAgent, Accept: 'application/json, text/xml;q=0.9, */*;q=0.8', ...opts.headers },
+        body: opts.body,
+        signal: ctrl.signal,
+      });
+      const text = await res.text();
+      // Retry on rate limits and server errors only
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await sleep(1500 * (attempt + 1));
+        continue;
+      }
+      return { status: res.status, text };
+    } catch (err) {
+      lastErr = err;
+      if (attempt < retries) await sleep(1000 * (attempt + 1));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  const msg = lastErr instanceof Error ? (lastErr.name === 'AbortError' ? 'timed out' : lastErr.message) : 'network error';
+  throw new SourceError(opts.source, `Could not reach ${opts.source}: ${msg}`);
+}
+
+export async function fetchJson<T>(url: string, opts: FetchOpts): Promise<{ status: number; json: T | null; text: string }> {
+  const { status, text } = await fetchText(url, opts);
+  let json: T | null = null;
+  try {
+    json = text ? (JSON.parse(text) as T) : null;
+  } catch {
+    json = null;
+  }
+  return { status, json, text };
+}
+
+/** Runs tasks one at a time with a gap, for sources with strict rate limits */
+export class Queue {
+  private chain: Promise<unknown> = Promise.resolve();
+  constructor(public gapMs: number) {}
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const next = this.chain.then(task, task);
+    this.chain = next.then(
+      () => sleep(this.gapMs),
+      () => sleep(this.gapMs),
+    );
+    return next;
+  }
+}

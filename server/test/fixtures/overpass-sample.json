@@ -1,0 +1,12 @@
+{
+  "_note": "Made up in the format the Overpass API documents (out center tags). Not live data.",
+  "version": 0.6,
+  "generator": "Overpass API",
+  "elements": [
+    {"type": "node", "id": 101, "lat": 1.3, "lon": 103.85, "tags": {"name": "Example Roasters", "craft": "coffee_roaster", "phone": "+65 6000 0000", "website": "example-roasters.sg", "addr:street": "Example Road", "addr:housenumber": "10", "addr:city": "Singapore", "addr:postcode": "123456"}},
+    {"type": "way", "id": 202, "center": {"lat": 1.31, "lon": 103.86}, "tags": {"name": "Sample Coffee Supply", "shop": "wholesale", "wholesale": "coffee;tea", "contact:email": "sales@sample-coffee.example"}},
+    {"type": "node", "id": 303, "lat": 1.32, "lon": 103.87, "tags": {"name": "Bean Corner", "shop": "coffee"}},
+    {"type": "node", "id": 404, "lat": 1.33, "lon": 103.88, "tags": {"shop": "coffee"}},
+    {"type": "node", "id": 505, "lat": 1.3, "lon": 103.85, "tags": {"name": "Example Roasters", "craft": "coffee_roaster", "addr:city": "Singapore"}}
+  ]
+}

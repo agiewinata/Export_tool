@@ -1,0 +1,29 @@
+{
+  "_note": "Built from the field names and example values in Terminal49's API reference (Get a shipment). Not live data.",
+  "data": {
+    "id": "62738624-7032-4a50-892e-c55826228c25",
+    "type": "shipment",
+    "attributes": {
+      "bill_of_lading_number": "MEDUF5399896",
+      "port_of_lading_locode": "IDTPP",
+      "port_of_lading_name": "Jakarta",
+      "port_of_discharge_locode": "SGSIN",
+      "port_of_discharge_name": "Singapore",
+      "shipping_line_scac": "MSCU",
+      "shipping_line_name": "Mediterranean Shipping Company",
+      "pod_vessel_name": "MSC ANISHA R.",
+      "pod_vessel_imo": "9227297",
+      "pod_voyage_number": "421A",
+      "pol_etd_at": null,
+      "pol_atd_at": "2024-06-11T22:00:00Z",
+      "pod_eta_at": "2024-06-14T06:00:00Z",
+      "pod_original_eta_at": "2024-06-13T06:00:00Z",
+      "pod_ata_at": null,
+      "line_tracking_stopped_at": null
+    },
+    "relationships": {"containers": {"data": [{"id": "c1", "type": "container"}]}}
+  },
+  "included": [
+    {"id": "c1", "type": "container", "attributes": {"number": "MSCU1234567", "current_status": "on_ship"}}
+  ]
+}

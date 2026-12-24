@@ -1,0 +1,23 @@
+{
+  "name": "muara",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Muara: an all-in-one export platform for Indonesian exporters. Live demand, rules, buyers, shipment tracking, costs, documents and deals.",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "npm run build --workspace web && npm run build --workspace server",
+    "start": "npm run start --workspace server",
+    "dev:server": "npm run dev --workspace server",
+    "dev:web": "npm run dev --workspace web",
+    "test": "npm run test --workspace server",
+    "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace web",
+    "check:sources": "npm run check:sources --workspace server"
+  }
+}

@@ -1,0 +1,136 @@
+// UN Comtrade: official import statistics reported by each country's customs.
+// Free public preview needs no key; a free key raises the limits.
+// Docs: https://comtradedeveloper.un.org
+
+import { config } from '../config.js';
+import { fetchJson, Queue, SourceError } from '../lib/http.js';
+
+export interface ComtradeRecord {
+  reporterCode: number;
+  partnerCode: number;
+  partner2Code?: number;
+  period: string;
+  refYear?: number;
+  cmdCode: string;
+  flowCode: string;
+  customsCode?: string;
+  motCode?: number;
+  primaryValue: number | null;
+  cifvalue?: number | null;
+  netWgt: number | null;
+  qty?: number | null;
+  qtyUnitCode?: number | null;
+  isAggregate?: boolean | null;
+}
+
+interface ComtradeResponse {
+  count?: number;
+  data?: ComtradeRecord[];
+  error?: string;
+}
+
+export interface YearSummary {
+  year: number;
+  valueUsd: number;
+  weightKg: number | null;
+  pricePerKg: number | null;
+  indonesiaValueUsd: number;
+  indonesiaShare: number | null;
+  topPartners: Array<{ code: number; valueUsd: number; share: number }>;
+}
+
+// The public preview allows about one call a second. Keep well under that.
+export const previewQueue = new Queue(1200);
+export const keyQueue = new Queue(250);
+
+export function comtradeUrl(reporter: number, hs: string, year: number, key = config.comtradeKey): string {
+  const q = `reporterCode=${reporter}&period=${year}&cmdCode=${hs}&flowCode=M`;
+  return key
+    ? `https://comtradeapi.un.org/data/v1/get/C/A/HS?${q}`
+    : `https://comtradeapi.un.org/public/v1/preview/C/A/HS?${q}`;
+}
+
+/** All import records (every partner) for one reporter, product and year. Empty array when the year has no data yet. */
+export async function fetchImports(reporter: number, hs: string, year: number): Promise<ComtradeRecord[]> {
+  const key = config.comtradeKey;
+  const url = comtradeUrl(reporter, hs, year, key);
+  const queue = key ? keyQueue : previewQueue;
+  const { status, json, text } = await queue.run(() =>
+    fetchJson<ComtradeResponse>(url, {
+      source: 'UN Comtrade',
+      headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {},
+      retries: 2,
+    }),
+  );
+  if (status === 401 || status === 403) throw new SourceError('UN Comtrade', 'The Comtrade key was refused. Check COMTRADE_KEY.', status);
+  if (status === 429) throw new SourceError('UN Comtrade', 'UN Comtrade is limiting requests right now. Try again in a few minutes.', status);
+  // Comtrade answers 400/404 for periods it has no data for
+  if (status === 400 || status === 404) return [];
+  if (status !== 200 || !json) throw new SourceError('UN Comtrade', `UN Comtrade answered ${status}: ${text.slice(0, 120)}`, status);
+  if (json.error) throw new SourceError('UN Comtrade', `UN Comtrade error: ${json.error}`);
+  return (json.data ?? []).filter((r) => r.flowCode === 'M' && String(r.cmdCode) === hs);
+}
+
+const isTotalRow = (r: ComtradeRecord) =>
+  (r.partner2Code ?? 0) === 0 && (r.motCode ?? 0) === 0 && (r.customsCode ?? 'C00') === 'C00';
+
+/** Turns raw records into the figures Muara shows. Returns null if there is no world total. */
+export function summarize(records: ComtradeRecord[], year: number): YearSummary | null {
+  const rows = records.filter(isTotalRow);
+  const world = rows.find((r) => r.partnerCode === 0);
+  const partners = rows.filter((r) => r.partnerCode !== 0);
+  const value = world ? (world.primaryValue ?? world.cifvalue ?? null) : null;
+  if (value === null || !(value > 0)) return null;
+
+  let weight = world?.netWgt && world.netWgt > 0 ? world.netWgt : null;
+  if (!weight && world?.qtyUnitCode === 8 && world.qty && world.qty > 0) weight = world.qty;
+  let pricePerKg = weight ? value / weight : null;
+  if (!weight) {
+    // Some countries leave the world weight empty. Use the partners that report both.
+    let v = 0;
+    let w = 0;
+    for (const p of partners) {
+      if (p.netWgt && p.netWgt > 0 && p.primaryValue && p.primaryValue > 0) {
+        v += p.primaryValue;
+        w += p.netWgt;
+      }
+    }
+    if (w > 0 && v / value > 0.5) {
+      pricePerKg = v / w;
+      weight = value / pricePerKg;
+    }
+  }
+
+  const indo = partners.filter((p) => p.partnerCode === 360).reduce((a, p) => a + (p.primaryValue ?? 0), 0);
+  const top = partners
+    .filter((p) => (p.primaryValue ?? 0) > 0)
+    .sort((a, b) => (b.primaryValue ?? 0) - (a.primaryValue ?? 0))
+    .slice(0, 5)
+    .map((p) => ({ code: p.partnerCode, valueUsd: p.primaryValue ?? 0, share: (p.primaryValue ?? 0) / value }));
+
+  return {
+    year,
+    valueUsd: value,
+    weightKg: weight ? Math.round(weight) : null,
+    pricePerKg,
+    indonesiaValueUsd: indo,
+    indonesiaShare: indo / value,
+    topPartners: top,
+  };
+}
+
+/** Names for the partner codes that show up most, so the app can say who a market buys from */
+export const PARTNER_NAMES: Record<number, string> = {
+  4: 'Afghanistan', 32: 'Argentina', 36: 'Australia', 50: 'Bangladesh', 56: 'Belgium', 68: 'Bolivia', 76: 'Brazil', 84: 'Belize',
+  104: 'Myanmar', 108: 'Burundi', 116: 'Cambodia', 120: 'Cameroon', 124: 'Canada', 144: 'Sri Lanka', 152: 'Chile', 156: 'China',
+  170: 'Colombia', 180: 'DR Congo', 188: 'Costa Rica', 192: 'Cuba', 214: 'Dominican Republic', 218: 'Ecuador', 222: 'El Salvador',
+  231: 'Ethiopia', 251: 'France', 276: 'Germany', 288: 'Ghana', 320: 'Guatemala', 332: 'Haiti', 340: 'Honduras', 344: 'Hong Kong',
+  348: 'Hungary', 356: 'India', 360: 'Indonesia', 380: 'Italy', 384: "Côte d'Ivoire", 388: 'Jamaica', 392: 'Japan', 404: 'Kenya',
+  410: 'South Korea', 418: 'Laos', 458: 'Malaysia', 484: 'Mexico', 490: 'Taiwan', 504: 'Morocco', 508: 'Mozambique', 524: 'Nepal',
+  528: 'Netherlands', 554: 'New Zealand', 558: 'Nicaragua', 566: 'Nigeria', 579: 'Norway', 586: 'Pakistan', 591: 'Panama',
+  598: 'Papua New Guinea', 600: 'Paraguay', 604: 'Peru', 608: 'Philippines', 616: 'Poland', 620: 'Portugal', 646: 'Rwanda',
+  682: 'Saudi Arabia', 699: 'India', 702: 'Singapore', 704: 'Vietnam', 710: 'South Africa', 724: 'Spain', 752: 'Sweden',
+  756: 'Switzerland', 757: 'Switzerland', 764: 'Thailand', 784: 'United Arab Emirates', 792: 'Türkiye', 800: 'Uganda',
+  818: 'Egypt', 826: 'United Kingdom', 834: 'Tanzania', 840: 'United States', 842: 'United States', 858: 'Uruguay',
+  862: 'Venezuela', 887: 'Yemen', 894: 'Zambia',
+};
