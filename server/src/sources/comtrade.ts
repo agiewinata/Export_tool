@@ -45,8 +45,11 @@ export interface YearSummary {
 // The public preview allows about one call a second. Keep well under that.
 export const previewQueue = new Queue(1200);
 export const keyQueue = new Queue(250);
-/** Monthly questions take 13 to 58 seconds to answer, so three run at once, still starting no more than one every 1.5 seconds */
-export const monthQueue = new ParallelQueue(1500, 3);
+/**
+ * Monthly questions take 13 to 58 seconds to answer, so two run at once, starting no more than one every 2 seconds.
+ * Three at once got about half the months refused on 24 Dec 2026.
+ */
+export const monthQueue = new ParallelQueue(2000, 2);
 
 export function comtradeUrl(reporter: number | number[], hs: string, year: number, key = config.comtradeKey, flow: 'M' | 'X' = 'M', partners?: number[]): string {
   const q = `reporterCode=${Array.isArray(reporter) ? reporter.join(',') : reporter}&period=${year}&cmdCode=${hs}&flowCode=${flow}${partners?.length ? `&partnerCode=${partners.join(',')}` : ''}`;
@@ -215,7 +218,7 @@ export async function fetchMonth(reporters: number[], hs: string, period: string
   // Monthly questions are slow on the free preview: 13 to 58 seconds each when measured on 24 Dec 2026
   const res = await monthQueue.run(async () => {
     if (skip?.()) return null;
-    return fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, timeoutMs: 90_000, retries: 1, retryWaitMs: 5000 });
+    return fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, timeoutMs: 90_000, retries: 3, retryWaitMs: 8000 });
   });
   if (!res) return null;
   const { status, json, text } = res;

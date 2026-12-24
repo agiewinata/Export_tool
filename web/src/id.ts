@@ -557,6 +557,7 @@ export const ID: Record<string, string> = {
   'Trucking to port, papers, fees': 'Truk ke pelabuhan, dokumen, biaya',
   'Try again': 'Coba lagi',
   'UN Comtrade': 'UN Comtrade',
+  'UN Comtrade did not answer for {n} months, so Muara asks again in 10 minutes.': 'UN Comtrade tidak menjawab untuk {n} bulan, jadi Muara akan bertanya lagi 10 menit lagi.',
   'Updated': 'Diperbarui',
   'US cents per pound': 'sen dolar AS per pon',
   'US dollars per tonne': 'dolar AS per ton',

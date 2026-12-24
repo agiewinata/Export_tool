@@ -73,6 +73,7 @@ export class SeasonService {
   private lastError = new Map<string, string>();
   /** When a load last had failures. Asking again straight away would only hammer a service that is down. */
   private failedAt = new Map<string, number>();
+  private failedMonths = new Map<string, number>();
 
   constructor(private db: DB, private now: () => Date = () => new Date()) {
     this.cache = new Cache(db);
@@ -91,6 +92,8 @@ export class SeasonService {
     const recent = new Set(periods(this.now(), 18));
     const job = (async () => {
       let failed = false;
+      this.lastError.delete(p.id);
+      this.failedMonths.delete(p.id);
       let worked = 0;
       let failures = 0;
       // Three months are asked at once (see monthQueue), newest first
@@ -104,13 +107,13 @@ export class SeasonService {
           // Recent months fill in as countries report; older ones rarely change
           this.cache.set(this.key(p.hs, pd), figs, recent.has(pd) ? (any ? 7 : 2) * DAY : 60 * DAY);
           recordStatus(this.db, 'comtrade', true, `Last call worked (monthly, ${pd})`);
-          this.lastError.delete(p.id);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           this.lastError.set(p.id, msg);
           recordStatus(this.db, 'comtrade', false, msg);
           failed = true;
           failures++;
+          this.failedMonths.set(p.id, failures);
         }
       }));
       if (failed) this.failedAt.set(p.id, Date.now());
@@ -123,7 +126,7 @@ export class SeasonService {
     await this.running.get(p.id);
   }
 
-  list(p: Product): { seasons: Season[]; loading: boolean; done: number; total: number; error: string } {
+  list(p: Product): { seasons: Season[]; loading: boolean; done: number; total: number; error: string; failedMonths: number } {
     this.ensure(p);
     const all = periods(this.now());
     const got = all.map((pd) => [pd, this.cache.get<Record<number, MonthFigure>>(this.key(p.hs, pd))?.value] as const);
@@ -132,6 +135,8 @@ export class SeasonService {
       const latest = figs.map((f) => f[0]).sort().at(-1) ?? all[0]!;
       return buildSeason(m.iso3, figs, comtradeMonthUrl([m.comtrade], p.hs, latest, ''));
     });
-    return { seasons, loading: this.running.has(p.id), done: got.filter(([, v]) => v !== undefined).length, total: all.length, error: this.lastError.get(p.id) ?? '' };
+    const missed = this.failedMonths.get(p.id) ?? 0;
+    const err = this.lastError.get(p.id) ?? '';
+    return { seasons, loading: this.running.has(p.id), done: got.filter(([, v]) => v !== undefined).length, total: all.length, error: err, failedMonths: err ? missed : 0 };
   }
 }

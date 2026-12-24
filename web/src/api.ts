@@ -45,7 +45,7 @@ export interface Season {
   latest: string | null;
   sourceUrl: string;
 }
-export interface SeasonsResponse { product: string; hs: string; seasons: Season[]; loading: boolean; done: number; total: number; error: string; source: string }
+export interface SeasonsResponse { product: string; hs: string; seasons: Season[]; loading: boolean; done: number; total: number; error: string; failedMonths?: number; source: string }
 
 export interface RegisteredTrader { uen: string; name: string; type: string; registered: string; address: string; postalCode: string; ssic: string; activity: string; ownWords: string }
 export interface RegisteredResponse { product: string; codes: string[]; traders: RegisteredTrader[]; partsRead: number; partsFailed: number; fetchedAt: number | null; loading: boolean; error: string; source: string }

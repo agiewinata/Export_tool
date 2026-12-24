@@ -227,6 +227,7 @@ function Months({ name, res, season, error }: { name: string; res: SeasonsRespon
       <p className="faint">
         {t('Averages of {n} months reported by {market}, {from} to {to}. Countries report months late, often by several months.', { n: s.months.length, market: name, from: periodName(s.months[0]!.period), to: periodName(s.latest!) })}
         {res.loading ? ' ' + t('Still loading month {n} of {total}.', { n: res.done, total: res.total }) : ''}
+        {!res.loading && res.error && res.done < res.total ? ' ' + t('UN Comtrade did not answer for {n} months, so Muara asks again in 10 minutes.', { n: res.total - res.done }) : ''}
         {' '}<Ext href="https://comtradeplus.un.org/TradeFlow">{t('Open UN Comtrade')}</Ext>
       </p>
     </>
