@@ -78,6 +78,9 @@ for (const d of deals.deals) await take(`/api/trust?name=${encodeURIComponent(d.
 await take(`/api/sources`);
 const gz = gzipSync(JSON.stringify({ capturedAt: new Date().toISOString(), snap })).toString('base64');
 console.log('SNAPSIZE', gz.length, Object.keys(snap).length);
-for (let i = 0; i < gz.length; i += 6000) console.log(`SNAP${String(i / 6000).padStart(4, '0')}:${gz.slice(i, i + 6000)}`);
+const { writeFileSync } = await import('node:fs');
+const lines: string[] = [];
+for (let i = 0; i < gz.length; i += 6000) lines.push(`SNAP${String(i / 6000).padStart(4, '0')}:${gz.slice(i, i + 6000)}`);
+writeFileSync('snap.txt', lines.join('\n') + '\n');
 await app.close();
 process.exit(0);
