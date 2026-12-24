@@ -164,3 +164,60 @@ export async function searchAcra(name: string, map: Record<string, string>): Pro
     .sort((a, b) => b.score - a.score || Number(/live/i.test(b.status)) - Number(/live/i.test(a.status)))
     .slice(0, 5);
 }
+
+/** A company whose registered main business is trading the product, from the Singapore register */
+export interface RegisteredTrader {
+  uen: string;
+  name: string;
+  type: string;
+  registered: string;
+  address: string;
+  postalCode: string;
+  /** The activity code it registered under, and the company's own words for what it does */
+  ssic: string;
+  activity: string;
+  ownWords: string;
+}
+
+const LIVE = ['Live', 'Live Company'];
+
+export function toTrader(r: Raw): RegisteredTrader {
+  const rec = toRecord(r, []);
+  return {
+    uen: rec.uen,
+    name: rec.name,
+    type: rec.type,
+    registered: rec.registered,
+    address: rec.address,
+    postalCode: na(r.postal_code),
+    ssic: na(r.primary_ssic_code),
+    activity: na(r.primary_ssic_description),
+    ownWords: na(r.primary_user_described_activity),
+  };
+}
+
+/**
+ * Every live company in the Singapore register whose main registered business is one of `codes`
+ * (Singapore Standard Industrial Classification, SSIC 2020). Asks each of the 27 parts of the register.
+ */
+export async function fetchRegisteredTraders(codes: string[]): Promise<{ traders: RegisteredTrader[]; partsRead: number; partsFailed: number }> {
+  const out: RegisteredTrader[] = [];
+  let partsRead = 0;
+  let partsFailed = 0;
+  for (const id of ACRA_DATASETS) {
+    const filters = encodeURIComponent(JSON.stringify({ primary_ssic_code: codes, entity_status_description: LIVE }));
+    try {
+      const rows = await get(`${BASE}?resource_id=${id}&filters=${filters}&limit=2000`);
+      for (const r of rows) out.push(toTrader(r));
+      partsRead++;
+    } catch {
+      partsFailed++;
+    }
+  }
+  if (!partsRead) throw new SourceError('ACRA', 'The Singapore register could not be read right now. Try again in a few minutes.');
+  const seen = new Set<string>();
+  const traders = out
+    .filter((t) => t.name && !seen.has(t.uen || t.name) && seen.add(t.uen || t.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return { traders, partsRead, partsFailed };
+}

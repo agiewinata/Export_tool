@@ -12,7 +12,7 @@ export interface MarketDemand {
   name: string;
   state: 'ready' | 'loading' | 'nodata' | 'error';
   message?: string;
-  latest?: YearSummary & { topPartnerNames: Array<{ name: string; share: number }> };
+  latest?: YearSummary & { topPartnerNames: Array<{ name: string; share: number; pricePerKg: number | null; isIndonesia: boolean }> };
   growth?: number | null;
   series?: Array<{ year: number; valueUsd: number; pricePerKg: number | null }>;
   forecast?: Forecast | null;
@@ -36,7 +36,8 @@ export class DemandService {
   }
 
   private yearKey(m: Market, hs: string, year: number) {
-    return `comtrade:${m.comtrade}:${hs}:${year}`;
+    // v2: suppliers carry their weight and price per kg
+    return `comtrade2:${m.comtrade}:${hs}:${year}`;
   }
 
   /** One year, cached. Years with data are kept 14 days, empty years 3 days. */
@@ -73,7 +74,7 @@ export class DemandService {
   }
 
   private resultKey(m: Market, hs: string) {
-    return `demand:${m.iso3}:${hs}`;
+    return `demand2:${m.iso3}:${hs}`;
   }
 
   private async build(m: Market, p: Product): Promise<void> {
@@ -98,7 +99,7 @@ export class DemandService {
       state: 'ready',
       latest: {
         ...latest,
-        topPartnerNames: latest.topPartners.map((t) => ({ name: PARTNER_NAMES[t.code] ?? `Code ${t.code}`, share: t.share })),
+        topPartnerNames: latest.topPartners.map((t) => ({ name: PARTNER_NAMES[t.code] ?? `Code ${t.code}`, share: t.share, pricePerKg: t.pricePerKg, isIndonesia: t.code === INDONESIA_COMTRADE })),
       },
       growth: prev ? latest.valueUsd / prev.valueUsd - 1 : null,
       series: series.map((s) => ({ year: s.year, valueUsd: s.valueUsd, pricePerKg: s.pricePerKg })),

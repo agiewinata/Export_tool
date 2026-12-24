@@ -25,7 +25,8 @@ export interface MarketDemand {
     pricePerKg: number | null;
     indonesiaValueUsd: number;
     indonesiaShare: number | null;
-    topPartnerNames: Array<{ name: string; share: number }>;
+    topPartnerNames: Array<{ name: string; share: number; pricePerKg?: number | null; isIndonesia?: boolean }>;
+    indonesiaPricePerKg?: number | null;
   };
   growth?: number | null;
   series?: Array<{ year: number; valueUsd: number; pricePerKg: number | null }>;
@@ -34,6 +35,21 @@ export interface MarketDemand {
   fetchedAt?: number;
   mirror?: { year: number; indonesiaReportsUsd: number | null; marketReportsUsd: number; sourceUrl: string } | null;
 }
+export interface Season {
+  iso3: string;
+  months: Array<{ period: string; valueUsd: number; weightKg: number | null; indonesiaUsd: number }>;
+  byMonth: Array<number | null>;
+  best: number[];
+  quiet: number[];
+  peakLift: number | null;
+  latest: string | null;
+  sourceUrl: string;
+}
+export interface SeasonsResponse { product: string; hs: string; seasons: Season[]; loading: boolean; done: number; total: number; error: string; source: string }
+
+export interface RegisteredTrader { uen: string; name: string; type: string; registered: string; address: string; postalCode: string; ssic: string; activity: string; ownWords: string }
+export interface RegisteredResponse { product: string; codes: string[]; traders: RegisteredTrader[]; partsRead: number; partsFailed: number; fetchedAt: number | null; loading: boolean; error: string; source: string }
+
 export interface DemandResponse { product: string; hs: string; markets: MarketDemand[]; loading: boolean; source: string }
 
 export interface RuleItem { key?: string; title: string; detail: string; who: 'you' | 'buyer'; link?: { label: string; url: string } }

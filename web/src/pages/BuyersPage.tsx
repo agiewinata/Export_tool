@@ -5,6 +5,7 @@ import { ago } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Empty, Ext, Loading, PageHead, SourceLine } from '../components/ui';
 import { TrustPanel } from '../components/TrustPanel';
+import { RegisteredList } from '../components/RegisteredList';
 import { t } from '../i18n';
 
 function initials(name: string): string {
@@ -22,7 +23,9 @@ function csv(rows: Business[]): string {
 export function BuyersPage() {
   const { meta, product, market, toast } = useApp();
   const nav = useNavigate();
-  const { data, error, loading, reload } = useLoad<BuyersResponse>(`/api/buyers?product=${product}&market=${market}`);
+  const [view, setView] = useState<'map' | 'register'>('map');
+  const reg = market === 'SGP' && view === 'register';
+  const { data, error, loading, reload } = useLoad<BuyersResponse>(reg ? null : `/api/buyers?product=${product}&market=${market}`);
   const [q, setQ] = useState('');
   const [onlyContact, setOnlyContact] = useState(true);
   const [sel, setSel] = useState<string | null>(null);
@@ -58,12 +61,21 @@ export function BuyersPage() {
 
   return (
     <div className="pad">
-      <PageHead title={t('{product} businesses in {market}', { product: p.name, market: m.name })} actions={rows.length > 0 && <button className="btn s" onClick={download}>{t('Download list')}</button>}>
-        {t('Roasters, wholesalers, importers and shops listed on OpenStreetMap, with whatever contact details they have published. These are business listings, so check each one before you send samples.')}
+      <PageHead title={t('{product} businesses in {market}', { product: p.name, market: m.name })} actions={!reg && rows.length > 0 && <button className="btn s" onClick={download}>{t('Download list')}</button>}>
+        {reg
+          ? t('Companies in the Singapore company register whose main registered business is trading {product}. Every one is a live company, but the register has no email or phone, so look each one up before you write.', { product: p.name.toLowerCase() })
+          : t('Roasters, wholesalers, importers and shops listed on OpenStreetMap, with whatever contact details they have published. These are business listings, so check each one before you send samples.')}
       </PageHead>
-      {error && <Banner tone="bad">{t('OpenStreetMap did not answer:')} {error} <button className="linkbtn" onClick={reload}>{t('Try again')}</button></Banner>}
-      {loading && !data && <Loading>{t('Searching OpenStreetMap. Big countries can take up to a minute.')}</Loading>}
-      {data && (
+      {market === 'SGP' && (
+        <div className="tabs wfit" role="group" aria-label={t('Where the list comes from')}>
+          <button aria-pressed={!reg} onClick={() => setView('map')}>{t('Businesses on the map')}</button>
+          <button aria-pressed={reg} onClick={() => setView('register')}>{t('Registered traders')}</button>
+        </div>
+      )}
+      {reg && <RegisteredList />}
+      {!reg && error && <Banner tone="bad">{t('OpenStreetMap did not answer:')} {error} <button className="linkbtn" onClick={reload}>{t('Try again')}</button></Banner>}
+      {!reg && loading && !data && <Loading>{t('Searching OpenStreetMap. Big countries can take up to a minute.')}</Loading>}
+      {!reg && data && (
         <>
           <div className="filters">
             <label className="search">
