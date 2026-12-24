@@ -217,7 +217,8 @@ nav .n.badge{background:var(--late);color:#fff;border-radius:9px;padding:1px 7px
 .paper .kvtable td{vertical-align:top;padding:9px 0;border-bottom:1px solid #e2e4e8}
 @media(max-width:760px){
  .tfields{grid-template-columns:minmax(0,1fr)}
- table.minw{min-width:600px}
+ table.minw{min-width:0}
+ table.minw td.nw{white-space:normal}
  .pgrid{grid-template-columns:minmax(0,1fr)}
 }
 
@@ -233,3 +234,18 @@ nav .n.badge{background:var(--late);color:#fff;border-radius:9px;padding:1px 7px
 .pill.est{font-size:11px;padding:1px 7px;margin-right:4px;vertical-align:1px}
 .mirror .kv{margin-top:8px}
 .mirror .faint{margin-top:6px}
+
+/* phone: the alert bell, language and theme buttons on one row, the two pickers side by side below */
+@media(max-width:760px){
+ header.top{gap:6px 4px;padding:6px 10px}
+ header.top .bell{order:1;margin-left:auto}
+ header.top .langbtn{order:2}
+ header.top .theme{order:3}
+ header.top .ctx{order:4;flex:1 1 100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:2px}
+ header.top .ctx:not(:has(.sep)){grid-template-columns:minmax(0,1fr)}
+ .ctx label,.ctx select{width:100%;min-width:0}
+ .ctx select{font-size:15px;padding-left:8px;text-overflow:ellipsis}
+ .howto code{overflow-wrap:anywhere;word-break:break-word}
+ .paper .phead{flex-wrap:wrap}
+ .paper .phead h3{white-space:normal}
+}

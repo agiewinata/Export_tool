@@ -4,7 +4,8 @@
 // Every English text used with t() must have an Indonesian line in id.ts;
 // `npm run check:i18n` lists any that are missing.
 
-import { ID } from './id';
+// The Bahasa Indonesia texts are loaded only when they are needed (see loadLang)
+let ID: Record<string, string> = {};
 
 export type Lang = 'en' | 'id';
 
@@ -22,6 +23,11 @@ let current: Lang = initial();
 if (typeof document !== 'undefined') document.documentElement.lang = current;
 
 export const lang = (): Lang => current;
+
+/** Loads the Indonesian texts before the first screen is drawn, when that is the chosen language */
+export async function loadLang(): Promise<void> {
+  if (current === 'id') ID = (await import('./id')).ID;
+}
 
 /** Locale for numbers and dates: 1,234.5 in English, 1.234,5 in Indonesian */
 export const locale = (): string => (current === 'id' ? 'id-ID' : 'en-GB');

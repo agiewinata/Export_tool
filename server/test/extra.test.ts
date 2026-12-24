@@ -402,3 +402,19 @@ describe('Singapore register lookup', () => {
     setFetch((...a) => fetch(...a));
   });
 });
+
+describe('Comtrade in batches', () => {
+  it('splits a shared answer by country, and gives up on an answer cut off at the row limit', async () => {
+    const { fetchImportsMany } = await import('../src/sources/comtrade.js');
+    const { setFetch } = await import('../src/lib/http.js');
+    const row = (reporterCode: number, partnerCode: number) => ({ reporterCode, partnerCode, partner2Code: 0, motCode: 0, customsCode: 'C00', period: '2025', cmdCode: '090111', flowCode: 'M', primaryValue: 100, netWgt: 10 });
+    setFetch((async () => new Response(JSON.stringify({ count: 3, data: [row(702, 0), row(702, 360), row(458, 0)] }))) as typeof fetch);
+    const m = await fetchImportsMany([702, 458, 392], '090111', 2025);
+    expect(m!.get(702)).toHaveLength(2);
+    expect(m!.get(458)).toHaveLength(1);
+    expect(m!.get(392)).toEqual([]);
+    setFetch((async () => new Response(JSON.stringify({ count: 500, data: Array.from({ length: 500 }, (_, i) => row(702, i)) }))) as typeof fetch);
+    expect(await fetchImportsMany([702, 458], '090111', 2025)).toBeNull();
+    setFetch((...a) => fetch(...a));
+  });
+});

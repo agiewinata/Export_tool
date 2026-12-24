@@ -21,15 +21,19 @@ function fakeNetwork(url: string, init?: RequestInit): Response {
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   if (url.includes('comtradeapi.un.org')) {
     const u = new URL(url);
-    const reporter = u.searchParams.get('reporterCode');
     const period = Number(u.searchParams.get('period'));
     const base = JSON.parse(fx('comtrade-mys-090111-2023.json'));
-    if (reporter === '458' && period <= 2023 && period >= 2019) {
-      const scale = 1 + (period - 2019) * 0.08;
-      return json({ ...base, data: base.data.map((r: any) => ({ ...r, period: String(period), refYear: period, primaryValue: r.primaryValue * scale })) });
-    }
-    if (reporter === '702' && period === 2023) return new Response(fx('comtrade-sgp-090111-2023.json'), { status: 200 });
-    return json({ count: 0, data: [], error: '' });
+    // Like the real service: several reporters in one call come back as one list
+    const one = (reporter: string): any[] => {
+      if (reporter === '458' && period <= 2023 && period >= 2019) {
+        const scale = 1 + (period - 2019) * 0.08;
+        return base.data.map((r: any) => ({ ...r, period: String(period), refYear: period, primaryValue: r.primaryValue * scale }));
+      }
+      if (reporter === '702' && period === 2023) return JSON.parse(fx('comtrade-sgp-090111-2023.json')).data;
+      return [];
+    };
+    const data = (u.searchParams.get('reporterCode') ?? '').split(',').flatMap(one);
+    return json({ count: data.length, data, error: '' });
   }
   if (url.includes('wits.worldbank.org')) {
     if (url.includes('/year/2020/')) return new Response(fx('wits-mys-090111-2020.xml'), { status: 200 });
@@ -93,7 +97,23 @@ describe('API', () => {
     expect(sg.series).toHaveLength(1);
     const jp = j.markets.find((m: any) => m.iso3 === 'JPN');
     expect(jp.state).toBe('nodata');
+    // Several countries per call: about 20 calls for 15 countries and 6 years, not about 90
+    const imports = calls.filter((c) => c.includes('comtradeapi') && c.includes('flowCode=M'));
+    expect(imports.some((c) => /reporterCode=\d+(%2C|,)\d+/.test(c))).toBe(true);
+    expect(imports.length).toBeLessThan(30);
   }, 60_000);
+
+  it('compresses larger answers for browsers that accept it', async () => {
+    const { gunzipSync, brotliDecompressSync } = await import('node:zlib');
+    const plain = await app.inject('/api/meta');
+    const gz = await app.inject({ url: '/api/meta', headers: { 'accept-encoding': 'gzip' } });
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    expect(gunzipSync(gz.rawPayload).toString()).toBe(plain.body);
+    const br = await app.inject({ url: '/api/meta', headers: { 'accept-encoding': 'gzip, deflate, br' } });
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(brotliDecompressSync(br.rawPayload).toString()).toBe(plain.body);
+    expect(br.rawPayload.length).toBeLessThan(plain.body.length / 3);
+  });
 
   it('returns rules with the live tariff', async () => {
     const j = (await app.inject('/api/rules?product=coffee&market=MYS')).json();

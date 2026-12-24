@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { timingSafeEqual } from 'node:crypto';
+import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { z } from 'zod';
 import { config } from './config.js';
 import type { DB } from './db.js';
@@ -60,6 +61,18 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   alerts ??= new AlertService(db, shipments, prices);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
   const cache = new Cache(db);
+
+  // Compress larger API answers (demand, buyers, alerts) so they load faster on a phone connection
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (!req.url.startsWith('/api/') || typeof payload !== 'string' || payload.length < 1400 || reply.getHeader('content-encoding')) return payload;
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    const enc = /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : '';
+    if (!enc) return payload;
+    reply.header('Content-Encoding', enc);
+    reply.header('Vary', 'Accept-Encoding');
+    reply.removeHeader('content-length');
+    return enc === 'br' ? brotliCompressSync(payload, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }) : gzipSync(payload, { level: 6 });
+  });
 
   // Optional password for the whole app
   if (config.appPassword) {
@@ -306,9 +319,20 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     const here = dirname(fileURLToPath(import.meta.url));
     const webDist = [resolve(here, '../../web/dist'), resolve(process.cwd(), 'web/dist'), resolve(process.cwd(), '../web/dist')].find((p) => existsSync(p));
     if (webDist) {
-      await app.register(fastifyStatic, { root: webDist });
+      await app.register(fastifyStatic, {
+        root: webDist,
+        // Send the smaller .br or .gz copy made at build time when the browser accepts it
+        preCompressed: true,
+        cacheControl: false,
+        // File names under /assets change with every build, so browsers can keep them for a year.
+        // The page itself is checked each time, so an update shows at once.
+        setHeaders: (res, path) => {
+          res.setHeader('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+        },
+      });
       app.setNotFoundHandler((req, reply) => {
         if (req.url.startsWith('/api/')) return reply.code(404).send({ error: 'Not found' });
+        reply.header('Cache-Control', 'no-cache');
         return reply.sendFile('index.html');
       });
     }

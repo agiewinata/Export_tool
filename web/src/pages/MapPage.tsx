@@ -11,7 +11,8 @@ import { Banner, Empty, Loading } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { t } from '../i18n';
 
-export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { MAP_STYLE } from '../lib/geo';
 const ACC = '#2453e6';
 const LATE = '#c4412b';
 

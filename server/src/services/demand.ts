@@ -1,6 +1,6 @@
 import type { DB } from '../db.js';
 import { Cache, DAY } from '../lib/cache.js';
-import { fetchImports, fetchExports, summarize, comtradeUrl, PARTNER_NAMES, type YearSummary } from '../sources/comtrade.js';
+import { fetchImports, fetchImportsMany, fetchExports, summarize, comtradeUrl, PARTNER_NAMES, type YearSummary } from '../sources/comtrade.js';
 import { INDONESIA_COMTRADE } from '../data/countries.js';
 import { forecastNextYear, type Forecast } from '../lib/forecast.js';
 import { MARKETS, type Market } from '../data/countries.js';
@@ -23,6 +23,8 @@ export interface MarketDemand {
 }
 
 const YEARS_BACK = 5;
+/** Countries asked for in one call. About 50 rows each, under the preview's 500-row limit. */
+const BATCH = 6;
 
 export class DemandService {
   private cache: Cache;
@@ -110,12 +112,40 @@ export class DemandService {
     this.cache.set(this.resultKey(m, p.hs), result, 7 * DAY);
   }
 
-  /** Starts loading every market that is not cached yet, one after another. */
+  /**
+   * Fetches the years every market will need, several countries per call, and caches each
+   * country's year under the same key as a single call would. Afterwards build() finds them
+   * all cached. Anything that fails here is simply fetched again, country by country, by build().
+   */
+  private async prefetch(todo: Market[], hs: string): Promise<void> {
+    const thisYear = this.now().getUTCFullYear();
+    for (let year = thisYear - 1; year >= thisYear - 1 - YEARS_BACK; year--) {
+      const need = todo.filter((m) => !this.cache.get(this.yearKey(m, hs, year))?.fresh);
+      for (let i = 0; i < need.length; i += BATCH) {
+        const group = need.slice(i, i + BATCH);
+        try {
+          const many = await fetchImportsMany(group.map((m) => m.comtrade), hs, year);
+          if (!many) continue; // cut off at the row limit: build() asks these one by one
+          for (const m of group) {
+            const rows = many.get(m.comtrade) ?? [];
+            const s = summarize(rows, year);
+            this.cache.set(this.yearKey(m, hs, year), s, s ? 14 * DAY : 3 * DAY);
+          }
+          recordStatus(this.db, 'comtrade', true, `Last call worked (${group.map((m) => m.name).join(', ')}, ${year})`);
+        } catch (err) {
+          recordStatus(this.db, 'comtrade', false, err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+  }
+
+  /** Starts loading every market that is not cached yet: their years in a few shared calls, then each market. */
   ensure(p: Product): void {
     if (this.running.has(p.id)) return;
     const todo = MARKETS.filter((m) => !this.cache.get(this.resultKey(m, p.hs))?.fresh);
     if (!todo.length) return;
     const job = (async () => {
+      if (todo.length > 1) await this.prefetch(todo, p.hs);
       for (const m of todo) {
         try {
           await this.build(m, p);

@@ -3,7 +3,7 @@ import { api, type SourceStatus } from '../api';
 import { ago } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, PageHead } from '../components/ui';
-import { MAP_STYLE } from './MapPage';
+import { MAP_STYLE } from '../lib/geo';
 import { k, t } from '../i18n';
 
 interface Info { id: string; name: string; powers: string; cost: string; site: string }

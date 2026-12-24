@@ -32,6 +32,7 @@ setInterval(() => void runChecks(db, { trust, prices }), 6 * 3_600_000).unref();
 // Work out alerts now and every 30 minutes, and send new ones to your phone if set up
 const runAlerts = () => alerts.run().catch((err) => console.log(`warn alerts: ${err instanceof Error ? err.message : err}`));
 setTimeout(runAlerts, 60_000).unref();
+
 setInterval(runAlerts, 30 * 60_000).unref();
 
 const stop = async () => {

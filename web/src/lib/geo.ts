@@ -1,3 +1,6 @@
+/** Map tiles: OpenFreeMap's positron style */
+export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
+
 import type { Shipment } from '../api';
 import { daysUntil } from '../format';
 

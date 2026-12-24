@@ -43,8 +43,8 @@ export interface YearSummary {
 export const previewQueue = new Queue(1200);
 export const keyQueue = new Queue(250);
 
-export function comtradeUrl(reporter: number, hs: string, year: number, key = config.comtradeKey, flow: 'M' | 'X' = 'M', partners?: number[]): string {
-  const q = `reporterCode=${reporter}&period=${year}&cmdCode=${hs}&flowCode=${flow}${partners?.length ? `&partnerCode=${partners.join(',')}` : ''}`;
+export function comtradeUrl(reporter: number | number[], hs: string, year: number, key = config.comtradeKey, flow: 'M' | 'X' = 'M', partners?: number[]): string {
+  const q = `reporterCode=${Array.isArray(reporter) ? reporter.join(',') : reporter}&period=${year}&cmdCode=${hs}&flowCode=${flow}${partners?.length ? `&partnerCode=${partners.join(',')}` : ''}`;
   return key
     ? `https://comtradeapi.un.org/data/v1/get/C/A/HS?${q}`
     : `https://comtradeapi.un.org/public/v1/preview/C/A/HS?${q}`;
@@ -53,6 +53,29 @@ export function comtradeUrl(reporter: number, hs: string, year: number, key = co
 /** All import records (every partner) for one reporter, product and year. Empty array when the year has no data yet. */
 export async function fetchImports(reporter: number, hs: string, year: number): Promise<ComtradeRecord[]> {
   return fetchFlow(reporter, hs, year, 'M');
+}
+
+/** The most rows the free preview returns in one answer. A full answer means some rows were cut off. */
+export const PREVIEW_ROW_LIMIT = 500;
+
+/**
+ * Import records for several reporters in one call, grouped by reporter. Saves most of the
+ * waiting on the free preview, which allows about one call a second. Returns null when the
+ * answer was cut off at the row limit, so the caller can ask country by country instead.
+ */
+export async function fetchImportsMany(reporters: number[], hs: string, year: number): Promise<Map<number, ComtradeRecord[]> | null> {
+  const { rows, count } = await fetchFlowRaw(reporters, hs, year, 'M');
+  if (rows.length >= PREVIEW_ROW_LIMIT || (count !== undefined && count > rows.length)) return null;
+  const out = new Map<number, ComtradeRecord[]>(reporters.map((r) => [r, []]));
+  let placed = 0;
+  for (const r of rows) {
+    const list = out.get(Number(r.reporterCode));
+    if (list) { list.push(r); placed++; }
+  }
+  // Rows that belong to none of the countries asked for mean the answer is not what Muara expects:
+  // ask country by country rather than record "no figures" for everyone
+  if (rows.length && !placed) return null;
+  return out;
 }
 
 /**
@@ -67,6 +90,10 @@ export async function fetchExports(reporter: number, hs: string, year: number, p
 }
 
 async function fetchFlow(reporter: number, hs: string, year: number, flow: 'M' | 'X', partners?: number[]): Promise<ComtradeRecord[]> {
+  return (await fetchFlowRaw(reporter, hs, year, flow, partners)).rows;
+}
+
+async function fetchFlowRaw(reporter: number | number[], hs: string, year: number, flow: 'M' | 'X', partners?: number[]): Promise<{ rows: ComtradeRecord[]; count?: number }> {
   const key = config.comtradeKey;
   const url = comtradeUrl(reporter, hs, year, key, flow, partners);
   const queue = key ? keyQueue : previewQueue;
@@ -80,10 +107,11 @@ async function fetchFlow(reporter: number, hs: string, year: number, flow: 'M' |
   if (status === 401 || status === 403) throw new SourceError('UN Comtrade', 'The Comtrade key was refused. Check COMTRADE_KEY.', status);
   if (status === 429) throw new SourceError('UN Comtrade', 'UN Comtrade is limiting requests right now. Try again in a few minutes.', status);
   // Comtrade answers 400/404 for periods it has no data for
-  if (status === 400 || status === 404) return [];
+  if (status === 400 || status === 404) return { rows: [] };
   if (status !== 200 || !json) throw new SourceError('UN Comtrade', `UN Comtrade answered ${status}: ${text.slice(0, 120)}`, status);
   if (json.error) throw new SourceError('UN Comtrade', `UN Comtrade error: ${json.error}`);
-  return (json.data ?? []).filter((r) => r.flowCode === flow && String(r.cmdCode) === hs);
+  const data = json.data ?? [];
+  return { rows: data.filter((r) => r.flowCode === flow && String(r.cmdCode) === hs), count: typeof json.count === 'number' ? Math.max(json.count, data.length) : undefined };
 }
 
 const isTotalRow = (r: ComtradeRecord) =>

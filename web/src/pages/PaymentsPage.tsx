@@ -54,7 +54,7 @@ export function PaymentsPage() {
       {loading && !data && <Loading />}
       {data && (
         <dl className="facts wide">
-          <div><dt>{t('Waiting to be paid')}</dt><dd><b>{money(sum(open))}</b>{rate ? <span className="faint"> about {idr(Math.round(sum(open) * rate))}</span> : null}</dd></div>
+          <div><dt>{t('Waiting to be paid')}</dt><dd><b>{money(sum(open))}</b>{rate ? <span className="faint"> {t('about {v}', { v: idr(Math.round(sum(open) * rate)) })}</span> : null}</dd></div>
           <div><dt>{t('Overdue')}</dt><dd><b className={overdue.length ? 'late' : undefined}>{money(sum(overdue))}</b> <span className="faint">{tn(overdue.length, '{n} payment', '{n} payments')}</span></dd></div>
           <div><dt>{t('Received')}</dt><dd><b>{money(sum(received))}</b>{received.some((p) => p.paid_idr) ? <span className="faint"> {idr(received.reduce((n, p) => n + p.paid_idr, 0))}</span> : null}</dd></div>
         </dl>
@@ -72,7 +72,7 @@ export function PaymentsPage() {
                     <td><button className="rb" onClick={(e) => { e.stopPropagation(); setEditing(p); }}>{p.label ? t(p.label) : t('Payment')}</button><small className="block faint">{p.buyer}{p.method ? `, ${t(p.method)}` : ''}</small></td>
                     <td className={`nw ${st.tone === 'ok' ? 'ok' : st.tone === 'late' ? 'late' : ''}`}>{st.text}{p.due_date && !p.paid_on ? <small className="block faint">{day(p.due_date)}</small> : null}</td>
                     <td className="r nw">{money(p.amount_usd, 2)}</td>
-                    <td className="r hide-s mute nw">{p.paid_idr ? idr(p.paid_idr) : rate ? `about ${idr(Math.round(p.amount_usd * rate))}` : '–'}</td>
+                    <td className="r hide-s mute nw">{p.paid_idr ? idr(p.paid_idr) : rate ? t('about {v}', { v: idr(Math.round(p.amount_usd * rate)) }) : '–'}</td>
                     <td className="hide-s mute">{shipName(p.shipment_id) || '–'}</td>
                     <td className="r">{!p.paid_on && <button className="btn s sm" onClick={(e) => { e.stopPropagation(); markPaid(p); }}>{t('Mark paid')}</button>}</td>
                   </tr>
@@ -82,7 +82,7 @@ export function PaymentsPage() {
           </table>
         </div>
       )}
-      {fx.data && <p className="faint mt">1 US dollar = Rp {fmt(fx.data.rates.IDR ?? 0)}, European Central Bank rate for {fx.data.date}.</p>}
+      {fx.data && <p className="faint mt">{t('1 US dollar = Rp {rate}, European Central Bank rate for {date}.', { rate: fmt(fx.data.rates.IDR ?? 0), date: day(fx.data.date) })}</p>}
       <Dialog open={editing !== null} title={editing === 'new' ? t('Add payment') : t('Edit payment')} onClose={() => setEditing(null)}>
         <PaymentForm
           initial={editing === 'new' ? null : editing}

@@ -1,22 +1,25 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Icon, Logo } from './components/Icon';
 import { useApp } from './state';
-import { MapPage } from './pages/MapPage';
-import { DemandPage } from './pages/DemandPage';
-import { RulesPage } from './pages/RulesPage';
-import { BuyersPage } from './pages/BuyersPage';
-import { TrackingPage } from './pages/TrackingPage';
-import { CostsPage } from './pages/CostsPage';
-import { DocsPage } from './pages/DocsPage';
-import { DealsPage } from './pages/DealsPage';
-import { SourcesPage } from './pages/SourcesPage';
-import { AlertsPage } from './pages/AlertsPage';
-import { PricesPage } from './pages/PricesPage';
-import { PaymentsPage } from './pages/PaymentsPage';
-import { SuppliersPage } from './pages/SuppliersPage';
 import { api, type AlertsResponse } from './api';
+import { Loading } from './components/ui';
 import { k, lang, setLang, t } from './i18n';
+
+// Each screen is loaded when it is first opened, so the app starts fast on a phone
+const MapPage = lazy(() => import('./pages/MapPage').then((m) => ({ default: m.MapPage })));
+const DemandPage = lazy(() => import('./pages/DemandPage').then((m) => ({ default: m.DemandPage })));
+const RulesPage = lazy(() => import('./pages/RulesPage').then((m) => ({ default: m.RulesPage })));
+const BuyersPage = lazy(() => import('./pages/BuyersPage').then((m) => ({ default: m.BuyersPage })));
+const TrackingPage = lazy(() => import('./pages/TrackingPage').then((m) => ({ default: m.TrackingPage })));
+const CostsPage = lazy(() => import('./pages/CostsPage').then((m) => ({ default: m.CostsPage })));
+const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
+const DealsPage = lazy(() => import('./pages/DealsPage').then((m) => ({ default: m.DealsPage })));
+const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ default: m.SourcesPage })));
+const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })));
+const PricesPage = lazy(() => import('./pages/PricesPage').then((m) => ({ default: m.PricesPage })));
+const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
+const SuppliersPage = lazy(() => import('./pages/SuppliersPage').then((m) => ({ default: m.SuppliersPage })));
 
 const NAV: Array<[string, string, string]> = [
   ['/', k('Map'), 'map'],
@@ -128,6 +131,7 @@ export function Shell() {
         <button className="iconbtn theme" onClick={toggleTheme} aria-label={t('Switch light or dark')}><Icon name="moon" /></button>
       </header>
       <main>
+        <Suspense fallback={<div className="pad"><Loading /></div>}>
         <Routes>
           <Route path="/" element={<MapPage />} />
           <Route path="/demand" element={<DemandPage />} />
@@ -144,6 +148,7 @@ export function Shell() {
           <Route path="/suppliers" element={<SuppliersPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </main>
     </div>
   );
