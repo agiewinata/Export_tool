@@ -219,7 +219,9 @@ function ShipMap({ shipments, routes, selected, onSelect }: {
         const b = document.createElement('button');
         b.className = `ship${isSel ? ' sel' : ''}${lt ? ' late' : ''}${pt.live ? ' live' : ' est'}`;
         b.setAttribute('aria-label', t('{ref} to {port}', { ref: s.reference, port: s.to_port }) + (pt.live ? t(', live position') : t(', placed by dates')));
-        const heading = s.live?.position?.heading ?? bearingAt(r?.points, voyageFraction(s, r?.points));
+        // The heading can come from the carrier's data, so it is forced to a number before it goes into the page
+        const raw = Number(s.live?.position?.heading ?? bearingAt(r?.points, voyageFraction(s, r?.points)));
+        const heading = Number.isFinite(raw) ? Math.round(raw) % 360 : 90;
         b.innerHTML = `<svg viewBox="0 0 24 24" style="transform:rotate(${heading}deg)"><path d="M12 3 18 20 12 16 6 20Z"/></svg>`;
         b.addEventListener('click', (e) => { e.stopPropagation(); onSelect(s.id); });
         markers.current.push(new maplibregl.Marker({ element: b }).setLngLat(pt.at).addTo(m));

@@ -55,7 +55,7 @@ npm run build
 npm start
 ```
 
-Then open http://localhost:8080.
+Then open http://localhost:8080. To open it from your phone on the same Wi-Fi, set `APP_PASSWORD` in a `.env` file first (copy `.env.example`), then use this computer's address with `:8080`.
 
 Your data is kept in `server/data/muara.db`. Back up that file to keep your shipments, deals and ticks.
 
@@ -80,7 +80,8 @@ Copy `.env.example` to `.env`, fill in what you have, and restart.
 | `DATA_GOV_SG_KEY` | Higher limit for the Singapore company register in the buyer check. Without it data.gov.sg slows Muara down when it asks a lot | Free at [guide.data.gov.sg](https://guide.data.gov.sg) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alerts as Telegram messages. The Alerts page has the steps | Free |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TO`, `WHATSAPP_TEMPLATE` | Alerts on WhatsApp through Meta's WhatsApp Cloud API | Paid. Meta charges for each delivered message at its rate for Indonesia, and needs an approved message template |
-| `APP_PASSWORD` | Asks for a password before anyone can open the app | Free. Set it before you put Muara online |
+| `APP_PASSWORD` | Asks for a password before anyone can open the app. At least 10 characters | Free. Needed before Muara can be reached from other devices |
+| `HOST`, `ALLOWED_HOSTS`, `TLS_CERT`, `TLS_KEY`, `TRUST_PROXY` | Where Muara listens, which site names it answers to, and HTTPS. See [SECURITY.md](SECURITY.md) | Free |
 
 ## Putting it online
 
@@ -102,7 +103,7 @@ Open `http://<that computer's address>:8080` from your phone on the same Wi-Fi. 
 
 **3. A free cloud host such as Render.** It works, but free plans there sleep after 15 minutes without visitors and wipe files on every restart, so your shipments, deals and alerts would be lost. Only use one if you later move to a paid plan with a disk.
 
-Whichever you pick, set `APP_PASSWORD` before anyone else can reach the address.
+Whichever you pick, set `APP_PASSWORD` before anyone else can reach the address. Without it, Muara only listens on the computer it runs on, and the Docker version refuses to start. If you give it a site name such as `muara.example.com`, add that name to `ALLOWED_HOSTS`, and add HTTPS so the password can't be read on shared Wi-Fi. [SECURITY.md](SECURITY.md) explains how, and lists what the security test found and fixed.
 
 ### Checking the live sources on GitHub
 

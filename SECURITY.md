@@ -1,0 +1,159 @@
+# Muara security report
+
+**Date:** 24 December 2026
+**What was tested:** Muara itself, the server and the web app in this repository, running on a test computer with an empty database.
+**What was not tested:** the outside services Muara gets its data from (UN Comtrade, World Bank, OpenStreetMap, Terminal49, ACRA and the rest). Those belong to other people, so no attacks were sent to them. During the test, Muara's connection to them was switched off.
+
+## The short version
+
+I attacked a copy of Muara the way someone who wants your data, or wants to cause damage, would. I found **10 weak spots** and **2 add-on libraries with known security problems**. All of them are fixed, and each fix has an automatic test that repeats the attack, so a later change can't quietly open the hole again.
+
+One thing only you can finish: **HTTPS**. Muara can now use HTTPS, but it needs a certificate, which comes from wherever you put it online. The section "What is left for you" explains it.
+
+## How bad each problem was
+
+- **Serious:** someone could get into your data, change it, or cost you money.
+- **Medium:** an attack needs extra luck or a second mistake, or it only wastes your time and disk.
+- **Low:** an extra layer of protection was missing.
+
+## What I found and what changed
+
+### 1. Anyone could guess the password as fast as they liked (serious)
+
+**The attack:** I sent 200 wrong passwords, one after another. All 200 were checked, with no slowdown. A guessing program could try thousands of common passwords an hour.
+
+**The fix:** after 10 wrong passwords from one address in 15 minutes, Muara stops checking passwords from that address for 15 minutes, even the right one. The password is also compared in a way that takes the same time whatever is typed, so its length can't be worked out by timing. Muara now refuses to start with a password shorter than 10 characters.
+
+**Proof:** `server/test/security.test.ts` ("locks out an address after 10 wrong guesses"). In the repeat attack, 190 of the 200 guesses were refused.
+
+### 2. A web page could reach a Muara running on your own computer (serious)
+
+**The attack:** this is called DNS rebinding. A page on a bad website makes your browser talk to `127.0.0.1:8080` under the bad site's own name. Without a password, it could read your shipments, deals and buyers, and change them. I sent requests with a made-up site name, and Muara answered them all.
+
+**The fix:** Muara now only answers to `localhost`, IP addresses, and names you list in `ALLOWED_HOSTS`. Anything else gets "this address is not one Muara answers to". Without a password, Muara also listens only on your own computer now, not your whole Wi-Fi.
+
+**Proof:** "only answers to localhost and IP addresses" in the tests. In the repeat attack, the made-up name got refused (421) and the real address still worked.
+
+### 3. Other websites could send changes to Muara (medium)
+
+**The attack:** this is called cross-site request forgery. While you are signed in to Muara, a page on another website quietly sends "delete this deal" or "add this shipment" to it. Your browser stops most of these, but not all of them.
+
+**The fix:** every change (adding, editing, deleting) is now refused unless it comes from Muara's own pages.
+
+**Proof:** "refuses changes sent from another site" in the tests.
+
+### 4. Browser protection was switched off (medium)
+
+**The attack:** Muara sent none of the standard instructions that tell a browser how to protect a page. Without them, any script that got onto a page could run and send your data anywhere, and another website could show Muara inside its own page to trick you into clicking.
+
+**The fix:** every page now carries a strict security policy: only Muara's own code may run, the map tiles are the only outside source, and no other site may show Muara inside its page. The other standard protections are on too.
+
+**Proof:** "sends them on every answer" in the tests. I also opened every screen in a real browser with the policy on: nothing was blocked and the map still draws.
+
+### 5. Stored scripts (checked, was safe)
+
+**The attack:** I saved text made to run as code (`<img onerror=…>`, `<script>`, `<svg onload=…>`) in every field: buyers, deal notes, shipment names, suppliers, your company details and the buyer check. Then I opened every screen and the printed papers in a real browser, watching for anything that ran.
+
+**The result:** nothing ran. React shows saved text as text. With the policy from point 4, even a future mistake would be blocked.
+
+### 6. Made-up product, port and country codes were saved (medium)
+
+**The attack:** I saved shipments with ports such as `"><b>` and products such as `<svg/onload=1>`. Muara saved them, and they went on to the map, the papers and phone alerts.
+
+**The fix:** products, ports, countries, Incoterms, carrier codes and tracking numbers must now be one of Muara's own values or match the right pattern. Checklist items also must look like a checklist item.
+
+**Proof:** "refuses made-up ports, products and countries" in the tests.
+
+### 7. Error messages (checked, now tighter)
+
+**The result:** no error showed internal details in the test. To be sure it stays that way, any unexpected server error now shows a plain "something went wrong" message, and the details go only to the server log.
+
+**Proof:** "does not show the inside of the server" in the tests.
+
+### 8. Reading files outside the app (checked, was safe)
+
+I asked for files such as `../../.env` and `/etc/passwd` in five different ways. Nothing outside the app's own files was shown.
+
+### 9. Prototype pollution (checked, was safe)
+
+I sent `__proto__` and `constructor` fields to try to change how the server works. They were ignored.
+
+### 10. Filling the disk (medium)
+
+**The attack:** I added 6,000 supplier records in a few seconds. All were saved. A script could keep going until the disk was full.
+
+**The fix:** at most 600 changes per address every 10 minutes, and at most 20,000 rows in each list.
+
+**Proof:** in the repeat attack, 594 of the 6,000 were saved before Muara asked it to wait.
+
+### 11. Running up costs and spamming your phone (serious)
+
+**The attack:** I pressed "check all sources" 30 times and "send a test message" 30 times. All were done. Each source check calls about 15 outside services, which can get Muara blocked by them or use up a paid allowance. Each test message is a real Telegram or WhatsApp message to you, and WhatsApp charges for each one.
+
+**The fix:** each costly action has its own limit: source checks 4 times, test messages 3 times, alert checks 10 times, tracking refresh 20 times, buyer checks 30 times and buyer searches 120 times, each per 10 minutes.
+
+**Proof:** "lets the test message be sent 3 times in 10 minutes, then waits" in the tests. In the repeat attack, 4 of 30 source checks and 3 of 30 messages went through.
+
+### 12. Very large requests (checked, was safe)
+
+A 2 MB request was refused with "too large".
+
+### 13. The password crosses the network without encryption (serious until you add HTTPS)
+
+**The attack:** Muara speaks plain HTTP. On shared Wi-Fi, such as a café or campus, anyone can read the password as it travels.
+
+**The fix:** Muara can now use HTTPS. Set `TLS_CERT` and `TLS_KEY` in `.env`, or run it behind a service that adds HTTPS (see below) and set `TRUST_PROXY=1`. Once it is reached over HTTPS, it tells the browser to never use plain HTTP for it again. When Muara is open to the network over plain HTTP, it prints a warning when it starts.
+
+**Proof:** I started it with a test certificate: HTTPS worked, and plain HTTP to that port was refused.
+
+### 14. Other websites reading Muara's answers (checked, was safe)
+
+Muara doesn't tell browsers that other sites may read its answers, so they can't.
+
+### Other changes found while reading the code
+
+- **The server listened on every network even without a password.** It now listens only on your own computer unless a password is set, and refuses to start open to the network without one.
+- **Docker ran Muara as the all-powerful root user.** It now runs as an ordinary user, so a break-in can't take over the whole container.
+- **The ship's direction from the tracking service went straight into the map's code.** It is now turned into a plain number first, so odd tracking data can't add code to the page.
+- **Buyer lists downloaded as CSV could carry spreadsheet formulas.** A cell such as `=HYPERLINK(...)` would run when opened in Excel or Google Sheets. Cells that start with `=`, `+`, `-` or `@` now get a `'` in front, so they open as plain text.
+- **Links from outside data could be `javascript:` links.** Links now only open web, email and phone addresses. Anything else shows as plain text.
+
+### Add-on libraries
+
+Running `npm audit` found known problems in three libraries Muara uses:
+
+- **@fastify/static** (serves the app's files), high risk. Updated to 11.0.0.
+- **zod** (checks what is typed into forms), high risk. Updated to 4.6.7.
+- **vitest** (runs the tests, never part of the running app), critical. Updated to 5.1.2.
+
+`npm audit` now finds 0 problems.
+
+The newer zod fills in default values for fields left out of a change, which would have wiped them when saving an edit, such as marking a payment paid. I caught this with the browser tests and fixed it, and a test now checks that a change keeps the fields that weren't sent.
+
+## What is left for you
+
+1. **Set a strong `APP_PASSWORD` before anyone else can reach Muara.** At least 10 characters. Four unrelated words, like `mango harbour violet tractor`, are strong and easy to type on a phone.
+2. **Add HTTPS once it is online.** Two free ways:
+   - **Cloudflare Tunnel:** gives Muara a web address with HTTPS without opening your router. Set `TRUST_PROXY=1` and add the address to `ALLOWED_HOSTS`.
+   - **Caddy:** a small web server that gets a free certificate by itself. Point it at `localhost:8080`, then set `TRUST_PROXY=1` and `ALLOWED_HOSTS`.
+   If you already have a certificate, set `TLS_CERT` and `TLS_KEY` instead.
+3. **Keep the `.env` file private.** It holds your password and keys. It is already left out of Git.
+4. **Update now and then** with `git pull`, and run `npm audit` to see if any library has a new problem.
+
+## How to repeat the tests
+
+```bash
+npm test                 # runs every test, including server/test/security.test.ts
+npm audit                # checks the add-on libraries for known problems
+```
+
+## Settings added
+
+| Setting | What it does |
+| --- | --- |
+| `APP_PASSWORD` | Now must be at least 10 characters |
+| `HOST` | Where Muara listens. Empty means only this computer without a password, every network with one |
+| `ALLOWED_HOSTS` | Site names Muara answers to besides localhost and IP addresses, such as `muara.example.com` |
+| `ALLOW_NO_PASSWORD` | Set to `1` only if you really want Muara open to a network without a password |
+| `TLS_CERT`, `TLS_KEY` | Certificate files for HTTPS |
+| `TRUST_PROXY` | Set to `1` when Caddy, nginx or Cloudflare Tunnel sits in front of Muara |

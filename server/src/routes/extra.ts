@@ -10,6 +10,7 @@ import type { PriceService } from '../services/prices.js';
 import type { AlertService } from '../services/alerts.js';
 import { channelReady, send, type Channel } from '../sources/notify.js';
 import { recordStatus } from '../lib/status.js';
+import { MAX_ROWS, parseChange, productId } from '../lib/known.js';
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
 const day = z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Use a date like 2027-01-31');
@@ -29,7 +30,7 @@ export const PaymentInput = z.object({
 export const SupplierInput = z.object({
   name: z.string().trim().min(1).max(160),
   location: z.string().trim().max(160).default(''),
-  product: z.string().trim().min(1).max(40),
+  product: productId,
   grade: z.string().trim().max(120).default(''),
   stock_kg: z.coerce.number().min(0).max(1e10).default(0),
   price_idr_kg: z.coerce.number().min(0).max(1e9).default(0),
@@ -38,12 +39,15 @@ export const SupplierInput = z.object({
 });
 
 /** Plain create, read, update and delete for a simple table */
-function crud(app: FastifyInstance, db: DB, path: string, table: string, schema: z.AnyZodObject, order: string, label: string) {
+function crud(app: FastifyInstance, db: DB, path: string, table: string, schema: z.ZodObject<z.ZodRawShape>, order: string, label: string) {
   const cols = Object.keys(schema.shape);
   const one = (id: number) => db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
   app.get(`/api/${path}`, async () => ({ [path]: db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).all() }));
   app.post(`/api/${path}`, async (req, reply) => {
     const v = schema.parse(req.body) as Record<string, unknown>;
+    if ((db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n >= MAX_ROWS) {
+      return reply.code(409).send({ error: `Muara keeps at most ${MAX_ROWS.toLocaleString('en-US')} ${path}. Delete old ones first.` });
+    }
     const now = Date.now();
     try {
       const r = db.prepare(`INSERT INTO ${table} (${cols.join(', ')}, created_at, updated_at) VALUES (${cols.map(() => '?').join(', ')}, ?, ?)`).run(...cols.map((c) => v[c] as any), now, now);
@@ -55,7 +59,7 @@ function crud(app: FastifyInstance, db: DB, path: string, table: string, schema:
   });
   app.patch(`/api/${path}/:id`, async (req, reply) => {
     const { id } = idParam.parse(req.params);
-    const v = schema.partial().parse(req.body) as Record<string, unknown>;
+    const v = parseChange(schema, req.body) as Record<string, unknown>;
     const keys = cols.filter((k) => v[k] !== undefined);
     try {
       if (keys.length) db.prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...keys.map((k) => v[k] as any), Date.now(), id);

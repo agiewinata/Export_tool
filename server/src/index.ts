@@ -17,7 +17,20 @@ const prices = new PriceService(db);
 const alerts = new AlertService(db, shipments, prices);
 const app = await buildApp({ db, demand, shipments, trust, prices, alerts });
 
-await app.listen({ port: config.port, host: '0.0.0.0' });
+// Without a password, Muara only listens on this computer. Opening it to a network needs a password.
+const loopback = ['127.0.0.1', '::1', 'localhost'].includes(config.host);
+if (!loopback && !config.appPassword && !config.allowNoPassword) {
+  console.error(`Muara is set to listen on ${config.host}, which other computers can reach, but APP_PASSWORD is empty.\nSet APP_PASSWORD in .env (at least 10 characters), or set HOST=127.0.0.1 to use it on this computer only.`);
+  process.exit(1);
+}
+if (config.appPassword && config.appPassword.length < 10) {
+  console.error('APP_PASSWORD is shorter than 10 characters. Pick a longer one, such as four unrelated words.');
+  process.exit(1);
+}
+if (config.appPassword && !loopback && !(config.tlsCert && config.tlsKey) && !config.trustProxy) {
+  console.warn('Note: Muara is open to the network over plain HTTP, so the password can be read by others on the same Wi-Fi. See SECURITY.md for how to add HTTPS.');
+}
+await app.listen({ port: config.port, host: config.host });
 console.log(`Muara is running on http://localhost:${config.port}`);
 
 // Warm up: check the sources, start loading coffee demand, and start tracking.

@@ -18,7 +18,7 @@ const say = (t: string, v?: Record<string, Var>) => { const m = mk(t, v); return
 
 export const TrustInput = z.object({
   name: z.string().trim().min(2).max(160),
-  country: z.string().trim().max(3).default(''),
+  country: z.string().trim().toUpperCase().regex(/^([A-Z]{3})?$/, 'Use a 3-letter country code.').default(''),
   website: z.string().trim().max(300).default(''),
   email: z.string().trim().max(160).default(''),
 });

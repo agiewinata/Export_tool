@@ -13,7 +13,8 @@ function initials(name: string): string {
 }
 
 function csv(rows: Business[]): string {
-  const q = (s: string) => `"${s.replace(/"/g, '""')}"`;
+  // A cell that starts with = + - @ would run as a formula in Excel or Sheets, so it gets a ' in front
+  const q = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
   const head = ['Name', 'Kind', 'City', 'Address', 'Phone', 'Email', 'Website', 'OpenStreetMap'];
   return [head, ...rows.map((b) => [b.name, b.kind, b.city, b.address, b.phone, b.email, b.website, b.osmUrl])].map((r) => r.map(q).join(',')).join('\r\n');
 }

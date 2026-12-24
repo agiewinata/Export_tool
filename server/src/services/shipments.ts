@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { marketCode, portCode, productId } from '../lib/known.js';
 import type { DB } from '../db.js';
 import { config } from '../config.js';
 import {
@@ -15,18 +16,18 @@ export const STEPS = ['Booked', 'Packed', 'Export cleared', 'Loaded', 'At sea', 
 
 export const ShipmentInput = z.object({
   reference: z.string().trim().min(1).max(40),
-  product: z.string().trim().min(1).max(40),
+  product: productId,
   weight_kg: z.coerce.number().positive().max(1e9),
   containers: z.string().trim().max(200).default(''),
   buyer: z.string().trim().min(1).max(160),
-  buyer_country: z.string().trim().length(3),
-  from_port: z.string().trim().min(5).max(5),
-  to_port: z.string().trim().min(5).max(5),
+  buyer_country: marketCode,
+  from_port: portCode,
+  to_port: portCode,
   value_usd: z.coerce.number().min(0).max(1e12).default(0),
-  incoterm: z.string().trim().max(8).default('FOB'),
+  incoterm: z.enum(['FOB', 'CFR', 'CIF', 'EXW', 'FCA', 'DAP', 'DDP', 'CPT', 'CIP', 'FAS', 'DPU']).default('FOB'),
   tracking_type: z.enum(['', 'bill_of_lading', 'booking_number', 'container']).default(''),
-  tracking_number: z.string().trim().max(40).default(''),
-  carrier_scac: z.string().trim().max(4).default(''),
+  tracking_number: z.string().trim().regex(/^[A-Za-z0-9-]{0,40}$/, 'Use letters, numbers and dashes only.').default(''),
+  carrier_scac: z.string().trim().toUpperCase().regex(/^[A-Z]{0,4}$/, 'A carrier code is up to 4 letters.').default(''),
   departure_date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
   eta_date: z.string().trim().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''),
   step: z.coerce.number().int().min(0).max(8).default(0),

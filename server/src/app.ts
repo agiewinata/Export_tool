@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import { existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { timingSafeEqual } from 'node:crypto';
 import { brotliCompressSync, gzipSync, constants as zlibConstants } from 'node:zlib';
 import { z } from 'zod';
 import { config } from './config.js';
+import { registerSecurity } from './lib/security.js';
+import { MAX_ROWS, marketCode, parseChange, productId } from './lib/known.js';
+import { SourceError } from './lib/http.js';
 import type { DB } from './db.js';
 import { Cache, DAY, HOUR } from './lib/cache.js';
 import { PRODUCTS, getProduct } from './data/products.js';
@@ -31,9 +34,9 @@ import { channelReady } from './sources/notify.js';
 
 const DealInput = z.object({
   buyer: z.string().trim().min(1).max(160),
-  buyer_country: z.string().trim().max(3).default(''),
+  buyer_country: z.union([z.literal(''), marketCode]).default(''),
   contact: z.string().trim().max(300).default(''),
-  product: z.string().trim().min(1).max(40),
+  product: productId,
   tonnes: z.coerce.number().min(0).max(1e7).default(0),
   price_usd_kg: z.coerce.number().min(0).max(1e5).default(0),
   stage: z.coerce.number().int().min(0).max(5).default(0),
@@ -59,8 +62,11 @@ export interface AppDeps {
 
 export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, serveWeb = true }: AppDeps): Promise<FastifyInstance> {
   alerts ??= new AlertService(db, shipments, prices);
-  const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
+  // HTTPS when a certificate is given in .env (TLS_CERT and TLS_KEY), so the password can't be read on the way
+  const https = config.tlsCert && config.tlsKey ? { key: readFileSync(config.tlsKey), cert: readFileSync(config.tlsCert) } : null;
+  const app = Fastify({ logger: false, bodyLimit: 256 * 1024, trustProxy: config.trustProxy, ...(https ? { https } : {}) }) as unknown as FastifyInstance;
   const cache = new Cache(db);
+  const tooMany = (table: 'shipments' | 'deals') => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n >= MAX_ROWS;
 
   // Compress larger API answers (demand, buyers, alerts) so they load faster on a phone connection
   app.addHook('onSend', async (req, reply, payload) => {
@@ -74,26 +80,23 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     return enc === 'br' ? brotliCompressSync(payload, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 5 } }) : gzipSync(payload, { level: 6 });
   });
 
-  // Optional password for the whole app
-  if (config.appPassword) {
-    const want = Buffer.from(config.appPassword);
-    app.addHook('onRequest', async (req, reply) => {
-      const h = req.headers.authorization ?? '';
-      const m = h.match(/^Basic (.+)$/);
-      const pass = m ? Buffer.from(m[1]!, 'base64').toString().split(':').slice(1).join(':') : '';
-      const got = Buffer.from(pass);
-      if (got.length !== want.length || !timingSafeEqual(got, want)) {
-        reply.header('WWW-Authenticate', 'Basic realm="Muara", charset="UTF-8"').code(401).send('Password needed');
-      }
-    });
-  }
+  // Host check, cross-site check, password, limits and browser protection headers (see SECURITY.md)
+  registerSecurity(app, { password: config.appPassword, allowedHosts: config.allowedHosts });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof z.ZodError) {
       reply.code(400).send({ error: 'Some fields are missing or not valid.', fields: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
       return;
     }
-    reply.code((err as { statusCode?: number }).statusCode ?? 500).send({ error: errMsg(err) });
+    const code = (err as { statusCode?: number }).statusCode ?? 500;
+    // Messages from Muara's own checks and from Fastify (4xx) are meant for people. Anything else
+    // is an inside error: log it, and don't show its details, which can describe the database.
+    if (code >= 500 && !(err instanceof SourceError)) {
+      console.error(err);
+      reply.code(500).send({ error: 'Something went wrong on the server. Try again, and check the server log if it keeps happening.' });
+      return;
+    }
+    reply.code(code).send({ error: errMsg(err) });
   });
 
   // Remember the language the app is used in, so alerts sent to a phone use it too
@@ -229,13 +232,14 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   });
   app.post('/api/shipments', async (req, reply) => {
     const input = ShipmentInput.parse(req.body);
+    if (tooMany('shipments')) return reply.code(409).send({ error: `Muara keeps at most ${MAX_ROWS.toLocaleString('en-US')} shipments. Delete old ones first.` });
     const s = shipments.create(input);
     if (s.tracking_number && config.terminal49Key) void shipments.refresh(s.id);
     return reply.code(201).send(s);
   });
   app.patch('/api/shipments/:id', async (req, reply) => {
     const { id } = idParam.parse(req.params);
-    const s = shipments.update(id, ShipmentInput.partial().parse(req.body));
+    const s = shipments.update(id, parseChange(ShipmentInput, req.body));
     return s ?? reply.code(404).send({ error: 'Shipment not found' });
   });
   app.delete('/api/shipments/:id', async (req, reply) => {
@@ -253,6 +257,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   app.get('/api/deals', async () => ({ deals: db.prepare('SELECT * FROM deals ORDER BY stage, updated_at DESC').all().map(dealOut) }));
   app.post('/api/deals', async (req, reply) => {
     const d = DealInput.parse(req.body);
+    if (tooMany('deals')) return reply.code(409).send({ error: `Muara keeps at most ${MAX_ROWS.toLocaleString('en-US')} deals. Delete old ones first.` });
     const now = Date.now();
     const res = db
       .prepare(`INSERT INTO deals (${DEAL_COLS.join(', ')}, created_at, updated_at) VALUES (${DEAL_COLS.map(() => '?').join(', ')}, ?, ?)`)
@@ -261,7 +266,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   });
   app.patch('/api/deals/:id', async (req, reply) => {
     const { id } = idParam.parse(req.params);
-    const patch = DealInput.partial().parse(req.body);
+    const patch = parseChange(DealInput, req.body);
     const keys = DEAL_COLS.filter((k) => patch[k] !== undefined);
     if (keys.length) db.prepare(`UPDATE deals SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...keys.map((k) => patch[k] as any), Date.now(), id);
     const row = db.prepare('SELECT * FROM deals WHERE id = ?').get(id);
@@ -278,8 +283,10 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     const rows = db.prepare('SELECT key, done FROM checklist WHERE key LIKE ?').all(`${prefix.replace(/[%_]/g, '')}%`) as Array<{ key: string; done: number }>;
     return { ticks: Object.fromEntries(rows.map((r) => [r.key, r.done === 1])) };
   });
-  app.put('/api/checklist', async (req) => {
-    const { key, done } = z.object({ key: z.string().min(1).max(120), done: z.boolean() }).parse(req.body);
+  app.put('/api/checklist', async (req, reply) => {
+    const { key, done } = z.object({ key: z.string().min(1).max(120).regex(/^[a-z0-9:-]+$/i, 'Not a checklist item.'), done: z.boolean() }).parse(req.body);
+    const exists = db.prepare('SELECT 1 FROM checklist WHERE key = ?').get(key);
+    if (!exists && (db.prepare('SELECT COUNT(*) AS n FROM checklist').get() as { n: number }).n >= MAX_ROWS) return reply.code(409).send({ error: 'Too many checklist ticks saved.' });
     db.prepare('INSERT INTO checklist (key, done, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET done = excluded.done, updated_at = excluded.updated_at').run(key, done ? 1 : 0, Date.now());
     return { ok: true };
   });
@@ -327,7 +334,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
         // File names under /assets change with every build, so browsers can keep them for a year.
         // The page itself is checked each time, so an update shows at once.
         setHeaders: (res, path) => {
-          res.setHeader('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
+          res.header('Cache-Control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache');
         },
       });
       app.setNotFoundHandler((req, reply) => {

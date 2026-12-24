@@ -35,8 +35,20 @@ export function SourceLine({ children }: { children: ReactNode }) {
   return <p className="srcline">{children}</p>;
 }
 
+/** Only web, mail and phone links are opened. A link from outside data such as javascript: is shown as plain text. */
+export function safeHref(href: string): string | null {
+  try {
+    const u = new URL(href, window.location.origin);
+    return ['http:', 'https:', 'mailto:', 'tel:'].includes(u.protocol) ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Ext({ href, children }: { href: string; children: ReactNode }) {
-  return <a href={href} target="_blank" rel="noreferrer noopener">{children}</a>;
+  const safe = safeHref(href);
+  if (!safe) return <span>{children}</span>;
+  return <a href={safe} target="_blank" rel="noreferrer noopener">{children}</a>;
 }
 
 export function Dialog({ open, title, onClose, children, wide }: { open: boolean; title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
