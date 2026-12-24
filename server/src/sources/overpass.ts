@@ -116,9 +116,10 @@ export async function fetchBusinesses(iso2: string, filters: Array<Array<[string
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
-        // Big countries take up to about a minute; a busy server is skipped for the next one
-        timeoutMs: 75_000,
-        retries: 0,
+        // Big countries take up to about a minute. A busy server gets one more try, then the next server is asked
+        timeoutMs: 90_000,
+        retries: 1,
+        retryWaitMs: 8000,
       });
       if (status === 200 && json?.elements) return parseOverpass(json);
       lastErr = new SourceError('OpenStreetMap', `Overpass answered ${status}${json?.remark ? ': ' + json.remark : ''}`, status);

@@ -61,7 +61,7 @@ export function parseWits(xml: string, url: string): Tariff | null {
 /** Most-favoured-nation tariff for one year, or null if WITS has none for that year */
 export async function fetchTariffYear(reporter: string, hs: string, year: number): Promise<Tariff | null> {
   const url = witsUrl(reporter, hs, year);
-  const { status, text } = await fetchText(url, { source: 'World Bank WITS', timeoutMs: 25_000 });
+  const { status, text } = await fetchText(url, { source: 'World Bank WITS', timeoutMs: 40_000, retries: 2, retryWaitMs: 3000 });
   if (status === 404 || status === 400) return null;
   if (status !== 200) throw new SourceError('World Bank WITS', `WITS answered ${status}`, status);
   return parseWits(text, url);
