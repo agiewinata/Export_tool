@@ -31,6 +31,7 @@ export const config = {
   terminal49Key: process.env.TERMINAL49_KEY || '',
   trackingRefreshMinutes: num(process.env.TRACKING_REFRESH_MINUTES, 30),
   fredKey: process.env.FRED_KEY || '',
+  dataGovSgKey: process.env.DATA_GOV_SG_KEY || '',
   telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
   telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
   whatsappToken: process.env.WHATSAPP_TOKEN || '',

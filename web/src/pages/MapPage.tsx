@@ -9,6 +9,7 @@ import { useApp, useLoad } from '../state';
 import { etaOf, ShipmentDetail, statusText } from '../components/ShipmentDetail';
 import { Banner, Empty, Loading } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { t } from '../i18n';
 
 export const MAP_STYLE = 'https://tiles.openfreemap.org/styles/positron';
 const ACC = '#2453e6';
@@ -83,37 +84,37 @@ export function MapPage() {
       <div className="mapwrap">
         <ShipMap shipments={all} routes={routes} selected={sel} onSelect={setSel} />
         <div className="maphead">
-          <h1>Your shipments</h1>
-          <span className="stat"><b>{atSea}</b> at sea</span>
-          <span className="stat"><b className={late ? 'late' : undefined}>{late}</b> running late</span>
-          {next && <span className="stat">Next arrival <b>{day(etaOf(next))}</b></span>}
+          <h1>{t('Your shipments')}</h1>
+          <span className="stat"><b>{atSea}</b> {t('at sea')}</span>
+          <span className="stat"><b className={late ? 'late' : undefined}>{late}</b> {t('running late')}</span>
+          {next && <span className="stat">{t('Next arrival')} <b>{day(etaOf(next))}</b></span>}
         </div>
         <div className="legend">
-          <span><i className="dot live" />Live position from the carrier</span>
-          <span><i className="dot est" />Placed by your dates</span>
+          <span><i className="dot live" />{t('Live position from the carrier')}</span>
+          <span><i className="dot est" />{t('Placed by your dates')}</span>
         </div>
       </div>
-      <aside className="board" aria-label="Shipment board">
+      <aside className="board" aria-label={t('Shipment board')}>
         <div className="bhead">
-          <div className="tabs" role="group" aria-label="Which shipments">
-            <button aria-pressed={tab === 'sea'} onClick={() => setTab('sea')}>On the way</button>
-            <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All</button>
+          <div className="tabs" role="group" aria-label={t('Which shipments')}>
+            <button aria-pressed={tab === 'sea'} onClick={() => setTab('sea')}>{t('On the way')}</button>
+            <button aria-pressed={tab === 'all'} onClick={() => setTab('all')}>{t('All')}</button>
           </div>
-          <Link className="btn s sm" to="/tracking?new=1"><Icon name="plus" size={16} />Add</Link>
+          <Link className="btn s sm" to="/tracking?new=1"><Icon name="plus" size={16} />{t('Add')}</Link>
         </div>
         {error && <div className="det"><Banner tone="bad">{error}</Banner></div>}
-        {loading && !data && <div className="det"><Loading>Loading shipments</Loading></div>}
+        {loading && !data && <div className="det"><Loading>{t('Loading shipments')}</Loading></div>}
         {data && all.length === 0 && (
-          <Empty title="No shipments yet">
-            <p>Add a shipment and it shows up here and on the map. With a Terminal49 key, its ship moves with the carrier's own position.</p>
-            <p style={{ marginTop: 14 }}><Link className="btn" to="/tracking?new=1">Add a shipment</Link></p>
+          <Empty title={t('No shipments yet')}>
+            <p>{t('Add a shipment and it shows up here and on the map. With a Terminal49 key, its ship moves with the carrier\'s own position.')}</p>
+            <p style={{ marginTop: 14 }}><Link className="btn" to="/tracking?new=1">{t('Add a shipment')}</Link></p>
           </Empty>
         )}
         {selected ? (
           <>
-            <button className="backrow" onClick={() => setSel(null)}><Icon name="left" size={16} />All shipments</button>
+            <button className="backrow" onClick={() => setSel(null)}><Icon name="left" size={16} />{t('All shipments')}</button>
             <ShipmentDetail s={selected} onChange={replace} />
-            <div className="det" style={{ paddingTop: 0 }}><Link className="btn s" to={`/tracking?id=${selected.id}`}>Open in Tracking</Link></div>
+            <div className="det" style={{ paddingTop: 0 }}><Link className="btn s" to={`/tracking?id=${selected.id}`}>{t('Open in Tracking')}</Link></div>
           </>
         ) : (
           <ul className="rows">
@@ -124,15 +125,15 @@ export function MapPage() {
               return (
                 <li key={s.id}>
                   <button className="row" aria-pressed={false} onClick={() => setSel(s.id)}>
-                    <span className="codes">{s.from_port.slice(2)}<i aria-hidden="true" /><span className="sr">to</span>{s.to_port.slice(2)}</span>
+                    <span className="codes">{s.from_port.slice(2)}<i aria-hidden="true" /><span className="sr">{t('to')}</span>{s.to_port.slice(2)}</span>
                     <span className="eta">{eta ? day(eta) : '–'}</span>
                     <span className="sub">{s.buyer} · {meta.products.find((p) => p.id === s.product)?.name ?? s.product}</span>
-                    <span className={`st${lt ? ' late' : s.step >= 5 ? ' ok' : ''}`}>{statusText(s, meta.steps)}{d !== null && d > 0 && s.step < 5 && !lt ? `, ${d} d` : ''}</span>
+                    <span className={`st${lt ? ' late' : s.step >= 5 ? ' ok' : ''}`}>{statusText(s, meta.steps)}{d !== null && d > 0 && s.step < 5 && !lt ? t(', {n} d', { n: d }) : ''}</span>
                   </button>
                 </li>
               );
             })}
-            {data && all.length > 0 && list.length === 0 && <li className="det mute">Nothing on the way right now. Switch to All to see past shipments.</li>}
+            {data && all.length > 0 && list.length === 0 && <li className="det mute">{t('Nothing on the way right now. Switch to All to see past shipments.')}</li>}
           </ul>
         )}
       </aside>
@@ -179,7 +180,7 @@ function ShipMap({ shipments, routes, selected, onSelect }: {
     });
     m.on('error', (e) => {
       const msg = (e.error as Error | undefined)?.message ?? '';
-      if (!m.loaded() && /style|fetch|Failed/i.test(msg)) setFailed('The map tiles from OpenFreeMap did not load. Check your internet connection.');
+      if (!m.loaded() && /style|fetch|Failed/i.test(msg)) setFailed(t('The map tiles from OpenFreeMap did not load. Check your internet connection.'));
     });
     map.current = m;
     return () => { m.remove(); map.current = null; };
@@ -216,7 +217,7 @@ function ShipMap({ shipments, routes, selected, onSelect }: {
       if (pt && (active || isSel)) {
         const b = document.createElement('button');
         b.className = `ship${isSel ? ' sel' : ''}${lt ? ' late' : ''}${pt.live ? ' live' : ' est'}`;
-        b.setAttribute('aria-label', `${s.reference} to ${s.to_port}${pt.live ? ', live position' : ', placed by dates'}`);
+        b.setAttribute('aria-label', t('{ref} to {port}', { ref: s.reference, port: s.to_port }) + (pt.live ? t(', live position') : t(', placed by dates')));
         const heading = s.live?.position?.heading ?? bearingAt(r?.points, voyageFraction(s, r?.points));
         b.innerHTML = `<svg viewBox="0 0 24 24" style="transform:rotate(${heading}deg)"><path d="M12 3 18 20 12 16 6 20Z"/></svg>`;
         b.addEventListener('click', (e) => { e.stopPropagation(); onSelect(s.id); });
@@ -258,9 +259,9 @@ function ShipMap({ shipments, routes, selected, onSelect }: {
 
   return (
     <>
-      <div ref={el} className="ml" role="region" aria-label="Map of your shipments" />
+      <div ref={el} className="ml" role="region" aria-label={t('Map of your shipments')} />
       {failed && <div className="mapfail"><Banner tone="bad">{failed}</Banner></div>}
-      {!ready && !failed && <div className="mapfail"><Loading>Loading map</Loading></div>}
+      {!ready && !failed && <div className="mapfail"><Loading>{t('Loading map')}</Loading></div>}
     </>
   );
 }

@@ -6,13 +6,14 @@ import { useApp, useLoad } from '../state';
 import { Banner, Dialog, Empty, Field, Loading, PageHead } from '../components/ui';
 import { portName } from '../components/ShipmentDetail';
 import { Icon } from '../components/Icon';
+import { k, t } from '../i18n';
 
 type Doc = 'invoice' | 'packing' | 'coo' | 'proforma';
 const DOCS: Array<[Doc, string, string]> = [
-  ['proforma', 'Proforma invoice', 'Your offer to a buyer, from a deal, before anything ships'],
-  ['invoice', 'Commercial invoice', 'From a shipment'],
-  ['packing', 'Packing list', 'From a shipment'],
-  ['coo', 'Certificate of origin worksheet', 'What to type into e-SKA for a shipment'],
+  ['proforma', k('Proforma invoice'), k('Your offer to a buyer, from a deal, before anything ships')],
+  ['invoice', k('Commercial invoice'), k('From a shipment')],
+  ['packing', k('Packing list'), k('From a shipment')],
+  ['coo', k('Certificate of origin worksheet'), k('What to type into e-SKA for a shipment')],
 ];
 const INCOTERMS = ['FOB', 'CFR', 'CIF', 'EXW', 'FCA', 'DAP'];
 
@@ -20,7 +21,10 @@ const longDate = (iso?: string) => {
   const d = iso ? new Date(iso.length === 10 ? iso + 'T00:00:00' : iso) : new Date();
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 };
-const usd = (n: number, d = 2) => `USD ${fmt(n, d)}`;
+// Papers stay in English with English number style, because foreign buyers read them
+const fmtEn = (n: number, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+const moneyEn = (n: number, d = 0) => (n < 0 ? '−$' : '$') + fmtEn(Math.abs(n), d);
+const usd = (n: number, d = 2) => `USD ${fmtEn(n, d)}`;
 const unitPrice = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}/kg`;
 
 export function DocsPage() {
@@ -54,42 +58,42 @@ export function DocsPage() {
 
   return (
     <div className="pad">
-      <PageHead title="Documents" actions={<button className="btn s" onClick={() => setEditCo(true)}>Your company details</button>}>
-        Papers filled in from your deals and shipments. Print them or save as PDF from the print window. Check every figure before you sign or send.
+      <PageHead title={t('Documents')} actions={<button className="btn s" onClick={() => setEditCo(true)}>{t('Your company details')}</button>}>
+        {t('Papers filled in from your deals and shipments. Print them or save as PDF from the print window. Check every figure before you sign or send.')}
       </PageHead>
       {loadingAny && !ready && <Loading />}
-      {co && !co.name && <Banner tone="warn">Add your company name and address so they print on the documents. <button className="linkbtn" onClick={() => setEditCo(true)}>Add them</button></Banner>}
+      {co && !co.name && <Banner tone="warn">{t('Add your company name and address so they print on the documents.')} <button className="linkbtn" onClick={() => setEditCo(true)}>{t('Add them')}</button></Banner>}
       <div className="split docs">
         <div className="noprint">
           <section className="panel">
-            <div className="ph"><h2>Make a document</h2></div>
+            <div className="ph"><h2>{t('Make a document')}</h2></div>
             <div className="form">
-              <Field label="Document" span>
+              <Field label={t('Document')} span>
                 <select value={doc} onChange={(e) => setDoc(e.target.value as Doc)}>
-                  {DOCS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  {DOCS.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}
                 </select>
               </Field>
-              <p className="faint span" style={{ gridColumn: '1/-1', marginTop: 4 }}>{DOCS.find((x) => x[0] === doc)![2]}.</p>
+              <p className="faint span" style={{ gridColumn: '1/-1', marginTop: 4 }}>{t(DOCS.find((x) => x[0] === doc)![2])}.</p>
               {usesDeal ? (
                 <>
-                  <Field label="Deal" span>
+                  <Field label={t('Deal')} span>
                     <select value={did ?? ''} onChange={(e) => setDid(Number(e.target.value))} disabled={!dealList.length}>
                       {dealList.map((x) => <option key={x.id} value={x.id}>{x.buyer}, {fmt(x.tonnes, 1)} t</option>)}
                     </select>
                   </Field>
-                  <Field label="Delivery terms">
+                  <Field label={t('Delivery terms')}>
                     <select value={offer.incoterm} onChange={(e) => setOffer((o) => ({ ...o, incoterm: e.target.value }))}>{INCOTERMS.map((t) => <option key={t}>{t}</option>)}</select>
                   </Field>
-                  <Field label="Price valid for (days)"><input type="number" min={1} max={90} value={offer.validDays} onChange={(e) => setOffer((o) => ({ ...o, validDays: Number(e.target.value) || 14 }))} /></Field>
-                  <Field label="Ships by" hint="Leave empty to print As agreed"><input value={offer.shipBy} onChange={(e) => setOffer((o) => ({ ...o, shipBy: e.target.value }))} maxLength={80} placeholder="March 2027" /></Field>
-                  <Field label="Port of loading">
+                  <Field label={t('Price valid for (days)')}><input type="number" min={1} max={90} value={offer.validDays} onChange={(e) => setOffer((o) => ({ ...o, validDays: Number(e.target.value) || 14 }))} /></Field>
+                  <Field label={t('Ships by')} hint={t('Leave empty to print As agreed')}><input value={offer.shipBy} onChange={(e) => setOffer((o) => ({ ...o, shipBy: e.target.value }))} maxLength={80} placeholder={t('March 2027')} /></Field>
+                  <Field label={t('Port of loading')}>
                     <select value={offer.port} onChange={(e) => setOffer((o) => ({ ...o, port: e.target.value }))}>
                       {meta.ports.filter((p) => p.country === 'ID').map((p) => <option key={p.code} value={p.code}>{p.name}</option>)}
                     </select>
                   </Field>
                 </>
               ) : (
-                <Field label="Shipment" span>
+                <Field label={t('Shipment')} span>
                   <select value={sid ?? ''} onChange={(e) => setSid(Number(e.target.value))} disabled={!shipList.length}>
                     {shipList.map((x) => <option key={x.id} value={x.id}>{x.reference}, {x.buyer}</option>)}
                   </select>
@@ -97,28 +101,28 @@ export function DocsPage() {
               )}
               {doc === 'packing' && (
                 <>
-                  <Field label="Kg per bag"><input type="number" min={1} value={bags.kgPerBag} onChange={(e) => setBags((b) => ({ ...b, kgPerBag: Number(e.target.value) }))} /></Field>
-                  <Field label="Empty bag weight (kg)"><input type="number" min={0} step="any" value={bags.tarePerBag} onChange={(e) => setBags((b) => ({ ...b, tarePerBag: Number(e.target.value) }))} /></Field>
+                  <Field label={t('Kg per bag')}><input type="number" min={1} value={bags.kgPerBag} onChange={(e) => setBags((b) => ({ ...b, kgPerBag: Number(e.target.value) }))} /></Field>
+                  <Field label={t('Empty bag weight (kg)')}><input type="number" min={0} step="any" value={bags.tarePerBag} onChange={(e) => setBags((b) => ({ ...b, tarePerBag: Number(e.target.value) }))} /></Field>
                 </>
               )}
             </div>
             <div className="pp acts" style={{ marginTop: 0 }}>
-              <button className="btn" onClick={() => window.print()} disabled={!ready}><Icon name="print" size={16} />Print or save PDF</button>
+              <button className="btn" onClick={() => window.print()} disabled={!ready}><Icon name="print" size={16} />{t('Print or save PDF')}</button>
             </div>
           </section>
-          {usesDeal && deals.data && !dealList.length && <Empty title="No open deals">A proforma invoice is made from a deal. <Link to="/deals">Add one on Deals</Link></Empty>}
-          {!usesDeal && ships.data && !shipList.length && <Empty title="No shipments yet">This document is made from a shipment. <Link to="/tracking?new=1">Add one</Link></Empty>}
-          {doc === 'invoice' && s && !s.value_usd && <Banner tone="warn">This shipment has no value yet, so the invoice shows zero. Add the value in Tracking.</Banner>}
-          {usesDeal && d && !(d.tonnes && d.price_usd_kg) && <Banner tone="warn">This deal has no tonnes or price yet. Add them on Deals.</Banner>}
-          {verdict === 'fail' && <Banner tone="bad">{buyerName} failed the buyer check. Look at the check on Deals or Buyers before you send anything.</Banner>}
-          {!verdict && buyerName && <p className="faint">{buyerName} has not had a buyer check yet. You can run one from Deals or Buyers.</p>}
+          {usesDeal && deals.data && !dealList.length && <Empty title={t('No open deals')}>{t('A proforma invoice is made from a deal.')} <Link to="/deals">{t('Add one on Deals')}</Link></Empty>}
+          {!usesDeal && ships.data && !shipList.length && <Empty title={t('No shipments yet')}>{t('This document is made from a shipment.')} <Link to="/tracking?new=1">{t('Add one')}</Link></Empty>}
+          {doc === 'invoice' && s && !s.value_usd && <Banner tone="warn">{t('This shipment has no value yet, so the invoice shows zero. Add the value in Tracking.')}</Banner>}
+          {usesDeal && d && !(d.tonnes && d.price_usd_kg) && <Banner tone="warn">{t('This deal has no tonnes or price yet. Add them on Deals.')}</Banner>}
+          {verdict === 'fail' && <Banner tone="bad">{t('{buyer} failed the buyer check. Look at the check on Deals or Buyers before you send anything.', { buyer: buyerName ?? '' })}</Banner>}
+          {!verdict && buyerName && <p className="faint">{t('{buyer} has not had a buyer check yet. You can run one from Deals or Buyers.', { buyer: buyerName })}</p>}
         </div>
         {co && usesDeal && d && <Proforma co={co} d={d} offer={offer} />}
         {co && !usesDeal && s && doc !== 'coo' && <ShipmentDoc co={co} s={s} doc={doc} bags={bags} />}
         {co && doc === 'coo' && s && <CooSheet co={co} s={s} rules={rules.data} />}
       </div>
-      <Dialog open={editCo} title="Your company details" onClose={() => setEditCo(false)}>
-        {co && <CompanyForm initial={co} onCancel={() => setEditCo(false)} onSaved={(c) => { company.setData(c); setEditCo(false); toast('Company details saved'); }} />}
+      <Dialog open={editCo} title={t('Your company details')} onClose={() => setEditCo(false)}>
+        {co && <CompanyForm initial={co} onCancel={() => setEditCo(false)} onSaved={(c) => { company.setData(c); setEditCo(false); toast(t('Company details saved')); }} />}
       </Dialog>
     </div>
   );
@@ -143,7 +147,7 @@ function Proforma({ co, d, offer }: { co: Company; d: Deal; offer: { incoterm: s
   const p = meta.products.find((x) => x.id === d.product);
   const kg = d.tonnes * 1000;
   const total = kg * d.price_usd_kg;
-  const country = meta.markets.find((m) => m.iso3 === d.buyer_country)?.name ?? d.buyer_country;
+  const country = meta.markets.find((m) => m.iso3 === d.buyer_country)?.nameEn ?? d.buyer_country;
   const valid = new Date(Date.now() + offer.validDays * 864e5).toISOString().slice(0, 10);
   const now = new Date();
   const no = `PI-${String(now.getFullYear()).slice(2)}${String(now.getMonth() + 1).padStart(2, '0')}-${String(d.id).padStart(3, '0')}`;
@@ -161,10 +165,10 @@ function Proforma({ co, d, offer }: { co: Company; d: Deal; offer: { incoterm: s
         <thead><tr><th>Description</th><th className="r">Quantity</th><th className="r">Unit price</th><th className="r">Amount</th></tr></thead>
         <tbody>
           <tr>
-            <td>{p?.name ?? d.product}<br /><small>{p ? `${p.hsLabel}. HS ${p.hs}, origin Indonesia` : 'Origin Indonesia'}</small></td>
-            <td className="r">{fmt(kg)} kg</td>
+            <td>{p?.nameEn ?? d.product}<br /><small>{p ? `${p.hsLabelEn}. HS ${p.hs}, origin Indonesia` : 'Origin Indonesia'}</small></td>
+            <td className="r">{fmtEn(kg)} kg</td>
             <td className="r">{unitPrice(d.price_usd_kg)}</td>
-            <td className="r">{money(total, 2)}</td>
+            <td className="r">{moneyEn(total, 2)}</td>
           </tr>
         </tbody>
       </table>
@@ -182,7 +186,7 @@ function Proforma({ co, d, offer }: { co: Company; d: Deal; offer: { incoterm: s
 function ShipmentDoc({ co, s, doc, bags }: { co: Company; s: Shipment; doc: 'invoice' | 'packing'; bags: { kgPerBag: number; tarePerBag: number } }) {
   const { meta } = useApp();
   const p = meta.products.find((x) => x.id === s.product);
-  const buyerCountry = meta.markets.find((x) => x.iso3 === s.buyer_country)?.name ?? s.buyer_country;
+  const buyerCountry = meta.markets.find((x) => x.iso3 === s.buyer_country)?.nameEn ?? s.buyer_country;
   const nBags = bags.kgPerBag > 0 ? Math.ceil(s.weight_kg / bags.kgPerBag) : 0;
   const gross = s.weight_kg + nBags * bags.tarePerBag;
   const unit = s.weight_kg ? s.value_usd / s.weight_kg : 0;
@@ -205,10 +209,10 @@ function ShipmentDoc({ co, s, doc, bags }: { co: Company; s: Shipment; doc: 'inv
             <thead><tr><th>Description</th><th className="r">Quantity</th><th className="r">Unit price</th><th className="r">Amount</th></tr></thead>
             <tbody>
               <tr>
-                <td>{p?.name ?? s.product}<br /><small>{p ? `${p.hsLabel}. HS ${p.hs}, origin Indonesia` : 'Origin Indonesia'}</small></td>
-                <td className="r">{fmt(s.weight_kg)} kg</td>
+                <td>{p?.nameEn ?? s.product}<br /><small>{p ? `${p.hsLabelEn}. HS ${p.hs}, origin Indonesia` : 'Origin Indonesia'}</small></td>
+                <td className="r">{fmtEn(s.weight_kg)} kg</td>
                 <td className="r">{unitPrice(unit)}</td>
-                <td className="r">{money(s.value_usd, 2)}</td>
+                <td className="r">{moneyEn(s.value_usd, 2)}</td>
               </tr>
             </tbody>
           </table>
@@ -224,14 +228,14 @@ function ShipmentDoc({ co, s, doc, bags }: { co: Company; s: Shipment; doc: 'inv
             <thead><tr><th>Goods</th><th className="r">Packages</th><th className="r">Net weight</th><th className="r">Gross weight</th></tr></thead>
             <tbody>
               <tr>
-                <td>{p?.name ?? s.product}, HS {p?.hs}<br /><small>{fmt(bags.kgPerBag)} kg bags</small></td>
-                <td className="r">{fmt(nBags)} bags</td>
-                <td className="r">{fmt(s.weight_kg, 1)} kg</td>
-                <td className="r">{fmt(gross, 1)} kg</td>
+                <td>{p?.nameEn ?? s.product}, HS {p?.hs}<br /><small>{fmtEn(bags.kgPerBag)} kg bags</small></td>
+                <td className="r">{fmtEn(nBags)} bags</td>
+                <td className="r">{fmtEn(s.weight_kg, 1)} kg</td>
+                <td className="r">{fmtEn(gross, 1)} kg</td>
               </tr>
             </tbody>
           </table>
-          <div className="tot"><span>Total</span><span>{fmt(nBags)} bags, {fmt(gross, 1)} kg gross</span></div>
+          <div className="tot"><span>Total</span><span>{fmtEn(nBags)} bags, {fmtEn(gross, 1)} kg gross</span></div>
         </>
       )}
       <div className="sign"><small>Signed for {co.name || 'the seller'}</small><span /></div>
@@ -242,10 +246,10 @@ function ShipmentDoc({ co, s, doc, bags }: { co: Company; s: Shipment; doc: 'inv
 function CooSheet({ co, s, rules }: { co: Company; s: Shipment; rules: RulesResponse | null }) {
   const { meta } = useApp();
   const p = meta.products.find((x) => x.id === s.product);
-  const country = meta.markets.find((x) => x.iso3 === s.buyer_country)?.name ?? s.buyer_country;
+  const country = meta.markets.find((x) => x.iso3 === s.buyer_country)?.nameEn ?? s.buyer_country;
   const f = rules?.originForm ?? 'the certificate of origin';
   const form = /^form /i.test(f) ? f : `the ${f.charAt(0).toLowerCase()}${f.slice(1)}`;
-  const desc = p ? (p.hsLabel.toLowerCase().startsWith(p.name.toLowerCase()) ? p.hsLabel : `${p.name}, ${p.hsLabel.charAt(0).toLowerCase()}${p.hsLabel.slice(1)}`) : s.product;
+  const desc = p ? (p.hsLabelEn.toLowerCase().startsWith(p.nameEn.toLowerCase()) ? p.hsLabelEn : `${p.nameEn}, ${p.hsLabelEn.charAt(0).toLowerCase()}${p.hsLabelEn.slice(1)}`) : s.product;
   const rows: Array<[string, string]> = [
     ['Exporter', [co.name || 'Your company name', co.address].filter(Boolean).join(', ')],
     ['Exporter business ID (NIB)', co.nib || 'Add it under Your company details'],
@@ -255,7 +259,7 @@ function CooSheet({ co, s, rules }: { co: Company; s: Shipment; rules: RulesResp
     ['Marks, packages and description', `${s.containers ? `${s.containers}, ` : ''}${desc}`],
     ['HS code', p?.hs ?? ''],
     ['Origin criterion', 'Usually "WO" (wholly obtained) for crops grown and harvested in Indonesia. Confirm the right code in e-SKA'],
-    ['Weight', `${fmt(s.weight_kg)} kg net`],
+    ['Weight', `${fmtEn(s.weight_kg)} kg net`],
     ['FOB value', s.value_usd ? usd(s.value_usd) + (s.incoterm !== 'FOB' ? ` (your invoice is ${s.incoterm}, so work out the FOB part)` : '') : 'Add the value in Tracking'],
     ['Invoice number and date', `${s.reference}, ${longDate()}`],
     ['Importing country', country],
@@ -264,7 +268,7 @@ function CooSheet({ co, s, rules }: { co: Company; s: Shipment; rules: RulesResp
     <article className="paper" aria-label="Certificate of origin worksheet">
       <Letterhead co={co} title="ORIGIN WORKSHEET" />
       <p className="pnote" style={{ marginTop: 16 }}>
-        This is a worksheet, not a certificate. The Ministry of Trade issues {form} through e-SKA ({rules?.originAgreement ?? 'the trade agreement for this market'}). Type these details into your application, then check each one against your invoice and bill of lading.
+        This is a worksheet, not a certificate. The Ministry of Trade issues {form} through e-SKA ({rules?.originAgreementEn ?? 'the trade agreement for this market'}). Type these details into your application, then check each one against your invoice and bill of lading.
       </p>
       <table className="kvtable">
         <tbody>{rows.map(([k, v]) => <tr key={k}><th>{k}</th><td>{v}</td></tr>)}</tbody>
@@ -284,13 +288,13 @@ function CompanyForm({ initial, onSaved, onCancel }: { initial: Company; onSaved
       setBusy(true);
       try { onSaved(await api<Company>('/api/settings/company', { method: 'PUT', body: v })); } catch (err) { toast((err as Error).message); } finally { setBusy(false); }
     }}>
-      <Field label="Company name" span><input value={v.name} onChange={set('name')} maxLength={160} /></Field>
-      <Field label="Address" span><textarea rows={2} value={v.address} onChange={set('address')} maxLength={400} /></Field>
-      <Field label="NIB" hint="Business ID from OSS"><input value={v.nib} onChange={set('nib')} maxLength={40} /></Field>
-      <Field label="Phone"><input value={v.phone} onChange={set('phone')} maxLength={60} /></Field>
-      <Field label="Email" span><input type="email" value={v.email} onChange={set('email')} maxLength={160} /></Field>
-      <Field label="Payment terms" hint="For example 30% deposit, 70% against copy of bill of lading" span><input value={v.paymentTerms} onChange={set('paymentTerms')} maxLength={300} /></Field>
-      <div className="factions span"><span className="grow" /><button type="button" className="btn s" onClick={onCancel}>Cancel</button><button className="btn" disabled={busy}>Save details</button></div>
+      <Field label={t('Company name')} span><input value={v.name} onChange={set('name')} maxLength={160} /></Field>
+      <Field label={t('Address')} span><textarea rows={2} value={v.address} onChange={set('address')} maxLength={400} /></Field>
+      <Field label={t('NIB')} hint={t('Business ID from OSS')}><input value={v.nib} onChange={set('nib')} maxLength={40} /></Field>
+      <Field label={t('Phone')}><input value={v.phone} onChange={set('phone')} maxLength={60} /></Field>
+      <Field label={t('Email')} span><input type="email" value={v.email} onChange={set('email')} maxLength={160} /></Field>
+      <Field label={t('Payment terms')} hint={t('For example 30% deposit, 70% against copy of bill of lading')} span><input value={v.paymentTerms} onChange={set('paymentTerms')} maxLength={300} /></Field>
+      <div className="factions span"><span className="grow" /><button type="button" className="btn s" onClick={onCancel}>{t('Cancel')}</button><button className="btn" disabled={busy}>{t('Save details')}</button></div>
     </form>
   );
 }

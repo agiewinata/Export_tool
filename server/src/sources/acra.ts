@@ -4,6 +4,7 @@
 // API: https://data.gov.sg/api/action/datastore_search?resource_id=...&q=...
 
 import { fetchJson, Queue, SourceError } from '../lib/http.js';
+import { config } from '../config.js';
 import { normalize, similarity } from './sanctions.js';
 
 /** From https://api-production.data.gov.sg/v2/public/api/collections/2/metadata ("ACRA Information on Corporate Entities") */
@@ -20,7 +21,7 @@ export const ACRA_DATASETS = [
 ];
 
 const BASE = 'https://data.gov.sg/api/action/datastore_search';
-export const acraQueue = new Queue(400);
+export const acraQueue = new Queue(1000);
 
 export interface AcraRecord {
   uen: string;
@@ -67,7 +68,15 @@ export function toRecord(r: Raw, query: string[]): AcraRecord {
 
 async function get(url: string): Promise<Raw[]> {
   return acraQueue.run(async () => {
-    const { status, json } = await fetchJson(url, { source: 'Singapore company register', timeoutMs: 30_000 });
+    // data.gov.sg limits how often anyone can ask without a key, so wait and try again when it says so.
+    // A free key from data.gov.sg (DATA_GOV_SG_KEY) raises the limit.
+    const { status, json } = await fetchJson(url, {
+      source: 'Singapore company register',
+      timeoutMs: 30_000,
+      retries: 4,
+      retryWaitMs: 4000,
+      headers: config.dataGovSgKey ? { 'x-api-key': config.dataGovSgKey } : undefined,
+    });
     if (status !== 200) throw new SourceError('ACRA', `data.gov.sg answered ${status}`, status);
     return records(json);
   });

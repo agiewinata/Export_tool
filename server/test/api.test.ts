@@ -105,6 +105,18 @@ describe('API', () => {
     expect(calls.filter((c) => c.includes('wits')).length).toBeGreaterThan(1);
   });
 
+  it('answers in Bahasa Indonesia when the app asks for it, and keeps checklist keys the same', async () => {
+    const en = (await app.inject('/api/rules?product=coffee&market=MYS')).json();
+    const id = (await app.inject({ url: '/api/rules?product=coffee&market=MYS', headers: { 'x-lang': 'id' } })).json();
+    expect(id.indonesia[0].title).toBe('Nomor Induk Berusaha (NIB)');
+    expect(id.indonesia.map((r: any) => r.key)).toEqual(en.indonesia.map((r: any) => r.key));
+    expect(id.originForm).toBe('Form D');
+    expect(id.originAgreementEn).toBe('ASEAN Trade in Goods Agreement');
+    const meta = (await app.inject({ url: '/api/meta', headers: { 'x-lang': 'id' } })).json();
+    expect(meta.products.find((p: any) => p.id === 'coffee')).toMatchObject({ name: 'Kopi hijau (green bean)', nameEn: 'Green coffee' });
+    expect(meta.markets.find((m: any) => m.iso3 === 'SGP')).toMatchObject({ name: 'Singapura', nameEn: 'Singapore' });
+  });
+
   it('only shows the EU deforestation item for coffee and cocoa', async () => {
     const coffee = (await app.inject('/api/rules?product=coffee&market=DEU')).json();
     const rice = (await app.inject('/api/rules?product=rice&market=DEU')).json();

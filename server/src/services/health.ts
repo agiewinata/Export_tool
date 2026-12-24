@@ -6,7 +6,7 @@ import { config } from '../config.js';
 import { fetchImports, summarize } from '../sources/comtrade.js';
 import { fetchTariffYear } from '../sources/wits.js';
 import { fetchText } from '../lib/http.js';
-import { fetchRates } from '../sources/fx.js';
+import { fetchCheck, fetchRates, rateGap } from '../sources/fx.js';
 import { checkKey } from '../sources/terminal49.js';
 import { recordStatus, type SourceId } from '../lib/status.js';
 import { fetchJson } from '../lib/http.js';
@@ -49,7 +49,13 @@ export async function runChecks(db: DB | null, svc: { trust?: TrustService; pric
     }),
     attempt('fx', async () => {
       const r = await fetchRates();
-      return `Rates from ${r.date}: 1 USD = Rp ${Math.round(r.rates.IDR!).toLocaleString('en-US')}.`;
+      const first = `Rates from ${r.date}: 1 USD = Rp ${Math.round(r.rates.IDR!).toLocaleString('en-US')}.`;
+      try {
+        const c = await fetchCheck();
+        return `${first} ${c.source} gives Rp ${Math.round(c.idr).toLocaleString('en-US')}, ${(rateGap(r.rates.IDR!, c.idr) * 100).toFixed(1)}% apart.`;
+      } catch (err) {
+        return `${first} The second source for cross-checking did not answer: ${err instanceof Error ? err.message : String(err)}`;
+      }
     }),
     attempt('terminal49', async () => {
       const r = await checkKey();

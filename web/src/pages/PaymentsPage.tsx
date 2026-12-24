@@ -4,16 +4,17 @@ import { day, daysUntil, fmt, idr, money } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Dialog, Empty, Field, Loading, PageHead } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { k, t, tn } from '../i18n';
 
-const METHODS = ['Bank transfer (TT)', 'Letter of credit', 'Cash against documents', 'Other'];
+const METHODS = [k('Bank transfer (TT)'), k('Letter of credit'), k('Cash against documents'), k('Other')];
 
 export function statusOf(p: Payment): { text: string; tone: string; rank: number } {
-  if (p.paid_on) return { text: `Paid ${day(p.paid_on)}`, tone: 'ok', rank: 3 };
+  if (p.paid_on) return { text: t('Paid {date}', { date: day(p.paid_on) }), tone: 'ok', rank: 3 };
   const d = p.due_date ? daysUntil(p.due_date) : null;
-  if (d === null) return { text: 'No due date', tone: '', rank: 2 };
-  if (d < 0) return { text: `Overdue ${-d} day${d === -1 ? '' : 's'}`, tone: 'late', rank: 0 };
-  if (d === 0) return { text: 'Due today', tone: 'late', rank: 0 };
-  return { text: `Due in ${d} day${d === 1 ? '' : 's'}`, tone: d <= 3 ? 'warn' : '', rank: 1 };
+  if (d === null) return { text: t('No due date'), tone: '', rank: 2 };
+  if (d < 0) return { text: tn(-d, 'Overdue {n} day', 'Overdue {n} days'), tone: 'late', rank: 0 };
+  if (d === 0) return { text: t('Due today'), tone: 'late', rank: 0 };
+  return { text: tn(d, 'Due in {n} day', 'Due in {n} days'), tone: d <= 3 ? 'warn' : '', rank: 1 };
 }
 
 export function PaymentsPage() {
@@ -46,34 +47,34 @@ export function PaymentsPage() {
 
   return (
     <div className="pad">
-      <PageHead title="Payments" actions={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" size={16} />Add payment</button>}>
-        Deposits and balances you are owed for each shipment, with their value in rupiah at today's rate.
+      <PageHead title={t('Payments')} actions={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" size={16} />{t('Add payment')}</button>}>
+        {t('Deposits and balances you are owed for each shipment, with their value in rupiah at today\'s rate.')}
       </PageHead>
       {error && <Banner tone="bad">{error}</Banner>}
       {loading && !data && <Loading />}
       {data && (
         <dl className="facts wide">
-          <div><dt>Waiting to be paid</dt><dd><b>{money(sum(open))}</b>{rate ? <span className="faint"> about {idr(Math.round(sum(open) * rate))}</span> : null}</dd></div>
-          <div><dt>Overdue</dt><dd><b className={overdue.length ? 'late' : undefined}>{money(sum(overdue))}</b> <span className="faint">{overdue.length} payment{overdue.length === 1 ? '' : 's'}</span></dd></div>
-          <div><dt>Received</dt><dd><b>{money(sum(received))}</b>{received.some((p) => p.paid_idr) ? <span className="faint"> {idr(received.reduce((n, p) => n + p.paid_idr, 0))}</span> : null}</dd></div>
+          <div><dt>{t('Waiting to be paid')}</dt><dd><b>{money(sum(open))}</b>{rate ? <span className="faint"> about {idr(Math.round(sum(open) * rate))}</span> : null}</dd></div>
+          <div><dt>{t('Overdue')}</dt><dd><b className={overdue.length ? 'late' : undefined}>{money(sum(overdue))}</b> <span className="faint">{tn(overdue.length, '{n} payment', '{n} payments')}</span></dd></div>
+          <div><dt>{t('Received')}</dt><dd><b>{money(sum(received))}</b>{received.some((p) => p.paid_idr) ? <span className="faint"> {idr(received.reduce((n, p) => n + p.paid_idr, 0))}</span> : null}</dd></div>
         </dl>
       )}
-      {data && list.length === 0 && <Empty title="No payments yet">Add the deposit and balance for a shipment, and Muara reminds you when each one is due.</Empty>}
+      {data && list.length === 0 && <Empty title={t('No payments yet')}>{t('Add the deposit and balance for a shipment, and Muara reminds you when each one is due.')}</Empty>}
       {list.length > 0 && (
         <div className="panel scroll">
           <table className="minw">
-            <thead><tr><th>Payment</th><th>Status</th><th className="r">Amount</th><th className="r hide-s">In rupiah</th><th className="hide-s">Shipment</th><th /></tr></thead>
+            <thead><tr><th>{t('Payment')}</th><th>{t('Status')}</th><th className="r">{t('Amount')}</th><th className="r hide-s">{t('In rupiah')}</th><th className="hide-s">{t('Shipment')}</th><th /></tr></thead>
             <tbody>
               {rows.map((p) => {
                 const st = statusOf(p);
                 return (
                   <tr key={p.id} onClick={() => setEditing(p)}>
-                    <td><button className="rb" onClick={(e) => { e.stopPropagation(); setEditing(p); }}>{p.label || 'Payment'}</button><small className="block faint">{p.buyer}{p.method ? `, ${p.method}` : ''}</small></td>
+                    <td><button className="rb" onClick={(e) => { e.stopPropagation(); setEditing(p); }}>{p.label ? t(p.label) : t('Payment')}</button><small className="block faint">{p.buyer}{p.method ? `, ${t(p.method)}` : ''}</small></td>
                     <td className={`nw ${st.tone === 'ok' ? 'ok' : st.tone === 'late' ? 'late' : ''}`}>{st.text}{p.due_date && !p.paid_on ? <small className="block faint">{day(p.due_date)}</small> : null}</td>
                     <td className="r nw">{money(p.amount_usd, 2)}</td>
                     <td className="r hide-s mute nw">{p.paid_idr ? idr(p.paid_idr) : rate ? `about ${idr(Math.round(p.amount_usd * rate))}` : '–'}</td>
                     <td className="hide-s mute">{shipName(p.shipment_id) || '–'}</td>
-                    <td className="r">{!p.paid_on && <button className="btn s sm" onClick={(e) => { e.stopPropagation(); markPaid(p); }}>Mark paid</button>}</td>
+                    <td className="r">{!p.paid_on && <button className="btn s sm" onClick={(e) => { e.stopPropagation(); markPaid(p); }}>{t('Mark paid')}</button>}</td>
                   </tr>
                 );
               })}
@@ -82,7 +83,7 @@ export function PaymentsPage() {
         </div>
       )}
       {fx.data && <p className="faint mt">1 US dollar = Rp {fmt(fx.data.rates.IDR ?? 0)}, European Central Bank rate for {fx.data.date}.</p>}
-      <Dialog open={editing !== null} title={editing === 'new' ? 'Add payment' : 'Edit payment'} onClose={() => setEditing(null)}>
+      <Dialog open={editing !== null} title={editing === 'new' ? t('Add payment') : t('Edit payment')} onClose={() => setEditing(null)}>
         <PaymentForm
           initial={editing === 'new' ? null : editing}
           shipments={ships.data?.shipments ?? []}
@@ -103,26 +104,26 @@ function PaymentForm({ initial, shipments, rate, onSaved, onDeleted, onCancel }:
   const { toast } = useApp();
   const [v, setV] = useState<PaymentInput>(() => initial
     ? { shipment_id: initial.shipment_id, buyer: initial.buyer, label: initial.label, method: initial.method, amount_usd: initial.amount_usd, due_date: initial.due_date, paid_on: initial.paid_on, paid_idr: initial.paid_idr, note: initial.note }
-    : { shipment_id: null, buyer: '', label: 'Deposit', method: METHODS[0]!, amount_usd: 0, due_date: '', paid_on: '', paid_idr: 0, note: '' });
+    : { shipment_id: null, buyer: '', label: t('Deposit'), method: METHODS[0]!, amount_usd: 0, due_date: '', paid_on: '', paid_idr: 0, note: '' });
   const [err, setErr] = useState<Record<string, string>>({});
   const set = <K extends keyof PaymentInput>(k: K, x: PaymentInput[K]) => setV((y) => ({ ...y, [k]: x }));
 
   function pickShipment(id: number | null) {
     const s = shipments.find((x) => x.id === id);
-    setV((y) => ({ ...y, shipment_id: id, buyer: s ? s.buyer : y.buyer, amount_usd: y.amount_usd || (s && y.label === 'Deposit' ? Math.round(s.value_usd * 0.3) : y.amount_usd) }));
+    setV((y) => ({ ...y, shipment_id: id, buyer: s ? s.buyer : y.buyer, amount_usd: y.amount_usd || (s && y.label === t('Deposit') ? Math.round(s.value_usd * 0.3) : y.amount_usd) }));
   }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const er: Record<string, string> = {};
-    if (!(v.amount_usd > 0)) er.amount_usd = 'Enter the amount in US dollars.';
+    if (!(v.amount_usd > 0)) er.amount_usd = t('Enter the amount in US dollars.');
     setErr(er);
     if (Object.keys(er).length) return;
     try {
       const saved = initial
         ? await api<Payment>(`/api/payments/${initial.id}`, { method: 'PATCH', body: v })
         : await api<Payment>('/api/payments', { method: 'POST', body: v });
-      toast(initial ? 'Payment saved' : 'Payment added');
+      toast(initial ? t('Payment saved') : t('Payment added'));
       onSaved(saved);
     } catch (x) {
       if (x instanceof ApiError && x.fields) setErr(Object.fromEntries(x.fields.map((f) => [f.path, f.message])));
@@ -132,32 +133,32 @@ function PaymentForm({ initial, shipments, rate, onSaved, onDeleted, onCancel }:
 
   return (
     <form className="fgrid" onSubmit={submit} noValidate>
-      <Field label="Shipment" span>
+      <Field label={t('Shipment')} span>
         <select value={v.shipment_id ?? ''} onChange={(e) => pickShipment(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">Not tied to a shipment</option>
+          <option value="">{t('Not tied to a shipment')}</option>
           {shipments.map((s) => <option key={s.id} value={s.id}>{s.reference}, {s.buyer}</option>)}
         </select>
       </Field>
-      <Field label="What it is"><input value={v.label} onChange={(e) => set('label', e.target.value)} maxLength={80} placeholder="Deposit, balance" /></Field>
-      <Field label="From"><input value={v.buyer} onChange={(e) => set('buyer', e.target.value)} maxLength={160} /></Field>
-      <Field label="Amount (USD)" error={err.amount_usd} hint={rate && v.amount_usd ? `About ${idr(Math.round(v.amount_usd * rate))} today` : undefined}>
+      <Field label={t('What it is')}><input value={v.label} onChange={(e) => set('label', e.target.value)} maxLength={80} placeholder={t('Deposit, balance')} /></Field>
+      <Field label={t('From')}><input value={v.buyer} onChange={(e) => set('buyer', e.target.value)} maxLength={160} /></Field>
+      <Field label={t('Amount (USD)')} error={err.amount_usd} hint={rate && v.amount_usd ? `About ${idr(Math.round(v.amount_usd * rate))} today` : undefined}>
         <input type="number" min={0} step="any" value={v.amount_usd || ''} onChange={(e) => set('amount_usd', Number(e.target.value))} />
       </Field>
-      <Field label="How they pay">
-        <select value={v.method} onChange={(e) => set('method', e.target.value)}>{METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+      <Field label={t('How they pay')}>
+        <select value={v.method} onChange={(e) => set('method', e.target.value)}>{METHODS.map((m) => <option key={m} value={m}>{t(m)}</option>)}</select>
       </Field>
-      <Field label="Due on" error={err.due_date}><input type="date" value={v.due_date} onChange={(e) => set('due_date', e.target.value)} /></Field>
-      <Field label="Paid on" error={err.paid_on}><input type="date" value={v.paid_on} onChange={(e) => set('paid_on', e.target.value)} /></Field>
-      <Field label="Rupiah received" hint="What reached your bank, after fees" span><input type="number" min={0} step="any" value={v.paid_idr || ''} onChange={(e) => set('paid_idr', Number(e.target.value))} /></Field>
-      <Field label="Note" span><textarea rows={2} value={v.note} onChange={(e) => set('note', e.target.value)} maxLength={1000} /></Field>
+      <Field label={t('Due on')} error={err.due_date}><input type="date" value={v.due_date} onChange={(e) => set('due_date', e.target.value)} /></Field>
+      <Field label={t('Paid on')} error={err.paid_on}><input type="date" value={v.paid_on} onChange={(e) => set('paid_on', e.target.value)} /></Field>
+      <Field label={t('Rupiah received')} hint={t('What reached your bank, after fees')} span><input type="number" min={0} step="any" value={v.paid_idr || ''} onChange={(e) => set('paid_idr', Number(e.target.value))} /></Field>
+      <Field label={t('Note')} span><textarea rows={2} value={v.note} onChange={(e) => set('note', e.target.value)} maxLength={1000} /></Field>
       <div className="factions span">
         {initial && <button type="button" className="btn s danger" onClick={async () => {
-          if (!window.confirm('Delete this payment?')) return;
+          if (!window.confirm(t('Delete this payment?'))) return;
           try { await api(`/api/payments/${initial.id}`, { method: 'DELETE' }); onDeleted(initial.id); toast('Payment deleted'); } catch (x) { toast((x as Error).message); }
-        }}>Delete</button>}
+        }}>{t('Delete')}</button>}
         <span className="grow" />
-        <button type="button" className="btn s" onClick={onCancel}>Cancel</button>
-        <button className="btn">{initial ? 'Save payment' : 'Add payment'}</button>
+        <button type="button" className="btn s" onClick={onCancel}>{t('Cancel')}</button>
+        <button className="btn">{initial ? t('Save payment') : t('Add payment')}</button>
       </div>
     </form>
   );

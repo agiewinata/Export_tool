@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Icon } from './Icon';
+import { t } from '../i18n';
 
 export function PageHead({ title, children, actions }: { title: string; children?: ReactNode; actions?: ReactNode }) {
   return (
@@ -17,8 +18,8 @@ export function Banner({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
   return <div className={`banner ${tone}`} role={tone === 'bad' ? 'alert' : undefined}>{children}</div>;
 }
 
-export function Loading({ children = 'Loading' }: { children?: ReactNode }) {
-  return <div className="loading" role="status"><span className="spin" aria-hidden="true" />{children}</div>;
+export function Loading({ children }: { children?: ReactNode }) {
+  return <div className="loading" role="status"><span className="spin" aria-hidden="true" />{children ?? t('Loading')}</div>;
 }
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -50,7 +51,7 @@ export function Dialog({ open, title, onClose, children, wide }: { open: boolean
     <dialog ref={ref} className={wide ? 'wide' : undefined} onClose={onClose} onCancel={(e) => { e.preventDefault(); onClose(); }} aria-label={title}>
       <div className="dhead">
         <h2>{title}</h2>
-        <button className="iconbtn" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
+        <button className="iconbtn" onClick={onClose} aria-label={t('Close')}><Icon name="close" /></button>
       </div>
       {open && children}
     </dialog>

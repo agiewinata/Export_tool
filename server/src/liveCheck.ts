@@ -48,6 +48,22 @@ await step('Exchange rates', async () => {
   return `${r.json.date}: 1 USD = Rp ${Math.round(r.json.rates.IDR).toLocaleString('en-US')}, ${Object.keys(r.json.rates).length} currencies`;
 });
 
+await step('Exchange rates, second source', async () => {
+  const r = await get('/api/fx');
+  const c = r.json.check;
+  if (!c || c.error) throw new Error(c?.error ?? 'no second source');
+  const gap = (c.gap * 100).toFixed(2);
+  if (c.gap > 0.02) throw new Error(`${c.source} gives Rp ${Math.round(c.idr)}, ${gap}% away from the ECB rate`);
+  return `${c.source} ${c.date}: Rp ${Math.round(c.idr).toLocaleString('en-US')}, ${gap}% from the ECB rate`;
+});
+
+await step('Bahasa Indonesia answers', async () => {
+  const r = await app.inject({ url: '/api/rules?product=coffee&market=SGP', headers: { 'x-lang': 'id' } });
+  const j = r.json() as any;
+  if (j.indonesia[0].title !== 'Nomor Induk Berusaha (NIB)') throw new Error(`got "${j.indonesia[0].title}"`);
+  return `${j.indonesia[0].title}; ${j.destination[0].title}`;
+});
+
 for (const [market, name] of [['SGP', 'Singapore'], ['MYS', 'Malaysia']]) {
   await step(`Tariff, coffee to ${name}`, async () => {
     const r = await get(`/api/rules?product=coffee&market=${market}`);
@@ -75,7 +91,7 @@ await step('World prices', async () => {
 });
 
 await step('Buyer check, a clean name', async () => {
-  const r = await get('/api/trust', { name: 'Muara Live Check Example Trading', country: 'SGP', website: 'google.com', email: 'test@google.com' });
+  const r = await get('/api/trust', { name: 'Muara Live Check Example Trading', country: 'MYS', website: 'google.com', email: 'test@google.com' });
   if (r.status !== 200) throw new Error(r.json.error);
   const v = Object.fromEntries(r.json.checks.map((c: any) => [c.id, c.verdict]));
   const bad = r.json.checks.filter((c: any) => c.verdict === 'unknown' && c.id !== 'registry');
@@ -94,8 +110,10 @@ await step('Buyer check, a name on the US list', async () => {
 await step('Buyer check, Singapore register', async () => {
   const r = await get('/api/trust', { name: 'Singapore Airlines Limited', country: 'SGP' });
   const reg = r.json.checks.find((c: any) => c.id === 'registry');
+  const letters = db.prepare("SELECT value FROM cache WHERE key = 'acra:letters'").get() as { value: string } | undefined;
+  if (letters) console.log(`ACRA letter map: ${letters.value}`);
   if (reg.verdict === 'unknown') throw new Error(reg.detail);
-  return `${reg.verdict}: ${reg.detail}`;
+  return `${reg.verdict}: ${reg.detail}${letters ? ` Letter map: ${letters.value}` : ''}`;
 });
 
 await step('Sea route', async () => {
@@ -123,7 +141,8 @@ await step('Demand, green coffee in 15 countries', async () => {
   const my = r.json.markets.find((m: any) => m.iso3 === 'MYS');
   const line = (m: any) => (m?.latest ? `${m.name} ${usd(m.latest.valueUsd)} in ${m.latest.year} (${Math.round((m.latest.indonesiaShare ?? 0) * 100)}% from Indonesia)` : `${m?.name}: ${m?.state}`);
   if (errors.length) throw new Error(`${ready.length} loaded, ${errors.length} failed: ${errors.map((m: any) => `${m.name}: ${m.message}`).join('; ')}`);
-  return `${ready.length} of ${r.json.markets.length} countries loaded in ${Math.round((Date.now() - started) / 1000)} s. ${line(sg)}. ${line(my)}`;
+  const mirror = (m: any) => (m?.mirror ? `${m.name}: market says ${usd(m.mirror.marketReportsUsd)}, Indonesia says ${m.mirror.indonesiaReportsUsd === null ? 'nothing' : usd(m.mirror.indonesiaReportsUsd)}` : `${m?.name}: no mirror`);
+  return `${ready.length} of ${r.json.markets.length} countries loaded in ${Math.round((Date.now() - started) / 1000)} s. ${line(sg)}. ${line(my)}. Cross-check, ${mirror(sg)}; ${mirror(my)}`;
 });
 
 await app.close();

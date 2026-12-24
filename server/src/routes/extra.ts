@@ -3,7 +3,9 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { DB } from '../db.js';
-import { TrustInput, TrustService } from '../services/trust.js';
+import { TrustInput, TrustService, localizeTrust } from '../services/trust.js';
+import { langOf, tr } from '../data/id.js';
+import { msg } from '../lib/msg.js';
 import type { PriceService } from '../services/prices.js';
 import type { AlertService } from '../services/alerts.js';
 import { channelReady, send, type Channel } from '../sources/notify.js';
@@ -76,14 +78,15 @@ export function registerExtra(app: FastifyInstance, deps: { db: DB; trust: Trust
   app.post('/api/trust', async (req) => {
     const result = await trust.check(TrustInput.parse(req.body));
     if (result.verdict === 'fail') {
-      alerts.add([{ key: `trust:${result.input.name}:${result.checkedAt}`, kind: 'buyer', level: 'bad', title: `${result.input.name} failed the buyer check`, detail: result.summary, link: '/buyers' }]);
+      alerts.add([{ key: `trust:${result.input.name}:${result.checkedAt}`, kind: 'buyer', level: 'bad', title: msg('{name} failed the buyer check', { name: result.input.name }), detail: result.summaryMsg ?? msg(result.summary), link: '/buyers' }]);
     }
-    return result;
+    return localizeTrust(result, langOf(req.headers['x-lang']));
   });
   app.get('/api/trust', async (req) => {
     const q = z.object({ name: z.string().default(''), country: z.string().default('') }).parse(req.query);
     if (!q.name) return { verdicts: trust.verdicts() };
-    return { result: trust.saved(q.name, q.country) };
+    const saved = trust.saved(q.name, q.country);
+    return { result: saved ? localizeTrust(saved, langOf(req.headers['x-lang'])) : null };
   });
 
   // ---------- world prices ----------
@@ -97,8 +100,8 @@ export function registerExtra(app: FastifyInstance, deps: { db: DB; trust: Trust
   crud(app, db, 'suppliers', 'suppliers', SupplierInput, 'product, name', 'Supplier');
 
   // ---------- alerts ----------
-  app.get('/api/alerts', async () => ({
-    ...alerts.list(),
+  app.get('/api/alerts', async (req) => ({
+    ...alerts.list(100, langOf(req.headers['x-lang'])),
     channels: { telegram: channelReady('telegram'), whatsapp: channelReady('whatsapp') },
   }));
   app.post('/api/alerts/run', async () => alerts.run());
@@ -109,9 +112,10 @@ export function registerExtra(app: FastifyInstance, deps: { db: DB; trust: Trust
   });
   app.post('/api/alerts/test', async (req, reply) => {
     const { channel } = z.object({ channel: z.enum(['telegram', 'whatsapp']) }).parse(req.body);
-    if (!channelReady(channel)) return reply.code(400).send({ error: `${channel === 'telegram' ? 'Telegram' : 'WhatsApp'} is not set up yet. Add its details to .env and restart Muara.` });
+    const lang = langOf(req.headers['x-lang']);
+    if (!channelReady(channel)) return reply.code(400).send({ error: tr(lang, `${channel === 'telegram' ? 'Telegram' : 'WhatsApp'} is not set up yet. Add its details to .env and restart Muara.`) });
     try {
-      await send(channel as Channel, 'Muara: this is a test alert. Alerts about late shipments and payments will arrive here.');
+      await send(channel as Channel, tr(lang, 'Muara: this is a test alert. Alerts about late shipments and payments will arrive here.'));
       recordStatus(db, channel as Channel, true, 'Test message sent');
       return { ok: true };
     } catch (err) {

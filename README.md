@@ -2,6 +2,8 @@
 
 An all-in-one export platform for Indonesian exporters. It shows who buys your product and how much, world prices, the import rules and tariff for each country, businesses you can sell to and whether they can be trusted, every shipment on a live map, what you are owed and when, what your goods cost by the time they reach the buyer, ready-to-print documents, your suppliers, a board for your deals, and alerts on your phone.
 
+Every screen works in English and Bahasa Indonesia. Tap **EN / ID** at the top to switch. Papers for buyers (invoices, packing lists) always print in English, because that is what foreign buyers and their customs need.
+
 Starts with green coffee to Singapore and Malaysia. It also covers rice, mango, cocoa, pepper and coconut, and 15 markets across Asia, the Gulf, the US and Europe.
 
 ## What is live and where it comes from
@@ -21,6 +23,14 @@ Starts with green coffee to Singapore and Malaysia. It also covers rice, mango, 
 | **Documents** | Proforma invoice from a deal; commercial invoice, packing list and a certificate of origin worksheet (what to type into e-SKA) from a shipment | Nothing |
 | **Deals** | Your own board, saved on your computer | Nothing |
 | **Map tiles** | OpenFreeMap | Nothing |
+
+### How Muara keeps the figures accurate
+
+- **Official sources first.** Trade figures come from each country's own customs through UN Comtrade, tariffs from the World Bank, sanctions lists straight from the US Treasury and the UN, and company records from Singapore's own register.
+- **Every figure shows where it came from and how old it is.** Each screen names its source, the year or month the figure is for, and when Muara last checked it.
+- **Cross-checks where a second source exists.** The rupiah rate from the European Central Bank is compared with ExchangeRate-API, and the screen says how far apart they are. Each market's "bought from Indonesia" figure is compared with what Indonesia's own customs say they sold there, and the screen warns you when the two are far apart.
+- **Estimates are marked.** The demand trend for next year carries an **Estimate** label and a range, and says it is a straight line from past years, not a promise.
+- **Nothing is filled in when a source fails.** If a source can't be reached, the screen says so and shows the last good copy with its date, or nothing. The buyer check says "could not check", never "clear".
 
 A few honest limits:
 
@@ -67,20 +77,36 @@ Copy `.env.example` to `.env`, fill in what you have, and restart.
 | Terminal49 Routing Data | Live ship positions on the map | An add-on you ask Terminal49's sales team for. Without it Muara still tracks, and places the ship from the carrier's dates |
 | `COMTRADE_KEY` | Faster first load on the Demand page | Free at [comtradedeveloper.un.org](https://comtradedeveloper.un.org) |
 | `FRED_KEY` | Uses FRED's API for world prices instead of its public download | Free |
+| `DATA_GOV_SG_KEY` | Higher limit for the Singapore company register in the buyer check. Without it data.gov.sg slows Muara down when it asks a lot | Free at [guide.data.gov.sg](https://guide.data.gov.sg) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Alerts as Telegram messages. The Alerts page has the steps | Free |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TO`, `WHATSAPP_TEMPLATE` | Alerts on WhatsApp through Meta's WhatsApp Cloud API | Paid. Meta charges for each delivered message at its rate for Indonesia, and needs an approved message template |
 | `APP_PASSWORD` | Asks for a password before anyone can open the app | Free. Set it before you put Muara online |
 
 ## Putting it online
 
-The included `Dockerfile` builds everything into one container:
+Muara needs a computer that stays on, so its alerts and tracking keep running, and a place that keeps its data file. Three ways, all free:
+
+**1. A computer at home that stays on (best for real use).** An old laptop or a home server is enough. Install [Docker](https://docs.docker.com/get-docker/), then:
 
 ```bash
+git clone https://github.com/agiewinata/Export_tool.git
+cd Export_tool
+cp .env.example .env          # set APP_PASSWORD in this file first
 docker build -t muara .
-docker run -p 8080:8080 -v muara-data:/data --env-file .env muara
+docker run -d --restart unless-stopped -p 8080:8080 -v muara-data:/data --env-file .env --name muara muara
 ```
 
-Set `APP_PASSWORD` first, so only you can open it.
+Open `http://<that computer's address>:8080` from your phone on the same Wi-Fi. Your data lives in the `muara-data` volume and survives restarts and updates. To update later: `git pull`, then run the `docker build` and `docker run` lines again after `docker rm -f muara`.
+
+**2. GitHub Codespaces (good for trying it from any browser).** On the repository page, press **Code**, then **Codespaces**, then **Create codespace on main**. It installs and builds by itself. When it's ready, run `npm start` in the terminal and open the **Ports** tab, port 8080. GitHub gives personal accounts a free monthly allowance. A codespace stops when you leave it, so alerts only run while it is open, and when the allowance is used up it waits for the next month unless you add a payment method.
+
+**3. A free cloud host such as Render.** It works, but free plans there sleep after 15 minutes without visitors and wipe files on every restart, so your shipments, deals and alerts would be lost. Only use one if you later move to a paid plan with a disk.
+
+Whichever you pick, set `APP_PASSWORD` before anyone else can reach the address.
+
+### Checking the live sources on GitHub
+
+Every push to `main`, and every morning, GitHub runs **Live check** (in the **Actions** tab). It starts Muara on GitHub's servers and asks every live screen for real data: exchange rates and their cross-check, tariffs, buyers, world prices, the buyer check against the real sanctions lists and register, demand for all 15 markets, and the Bahasa Indonesia answers. Each run lists what worked and what didn't.
 
 ## For developers
 
@@ -89,6 +115,8 @@ npm run dev:server   # API on :8080, restarts on change
 npm run dev:web      # web app on :5173, talks to the API
 npm test             # server tests, run against recorded real responses
 npm run typecheck
+npm run check:i18n   # lists screen text with no Bahasa Indonesia yet
+npm run check:live   # real calls to every source (needs internet)
 ```
 
 - `server/` is Fastify and TypeScript with Node's built-in SQLite. Each source has its own file in `server/src/sources/`, and its parser is tested against a response recorded from the real service in `server/test/fixtures/`.

@@ -1,0 +1,7 @@
+{
+  "name": "Muara",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "postCreateCommand": "npm ci && npm run build",
+  "forwardPorts": [8080],
+  "portsAttributes": { "8080": { "label": "Muara", "onAutoForward": "openBrowser" } }
+}

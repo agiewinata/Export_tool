@@ -5,7 +5,8 @@
 
 import { fetchJson, SourceError } from '../lib/http.js';
 
-export const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+// The main OpenStreetMap search server, then public copies of it run by others, tried in turn when one is busy
+export const OVERPASS_ENDPOINTS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 export interface OsmElement {
   type: 'node' | 'way' | 'relation';
@@ -116,7 +117,8 @@ export async function fetchBusinesses(iso2: string, filters: Array<Array<[string
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body,
         timeoutMs: 100_000,
-        retries: 0,
+        retries: 1,
+        retryWaitMs: 8000,
       });
       if (status === 200 && json?.elements) return parseOverpass(json);
       lastErr = new SourceError('OpenStreetMap', `Overpass answered ${status}${json?.remark ? ': ' + json.remark : ''}`, status);

@@ -19,6 +19,7 @@
     "test": "npm run test --workspace server",
     "typecheck": "npm run typecheck --workspace server && npm run typecheck --workspace web",
     "check:sources": "npm run check:sources --workspace server --",
-    "check:live": "npm run check:live --workspace server --"
+    "check:live": "npm run check:live --workspace server --",
+    "check:i18n": "npm run check:i18n --workspace web"
   }
 }

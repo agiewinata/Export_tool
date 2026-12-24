@@ -4,6 +4,7 @@ import { ago, idr, tonnes } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Dialog, Empty, Field, Loading, PageHead } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { t } from '../i18n';
 
 export function SuppliersPage() {
   const { meta } = useApp();
@@ -21,30 +22,30 @@ export function SuppliersPage() {
 
   return (
     <div className="pad">
-      <PageHead title="Suppliers" actions={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" size={16} />Add supplier</button>}>
-        Farms, mills and traders you buy from, with their grade, how much they have and their price. The Landed cost page can use a supplier's price as your cost.
+      <PageHead title={t('Suppliers')} actions={<button className="btn" onClick={() => setEditing('new')}><Icon name="plus" size={16} />{t('Add supplier')}</button>}>
+        {t('Farms, mills and traders you buy from, with their grade, how much they have and their price. The Landed cost page can use a supplier\'s price as your cost.')}
       </PageHead>
       {error && <Banner tone="bad">{error}</Banner>}
       {loading && !data && <Loading />}
       {byProduct.length > 0 && (
         <dl className="facts wide">
-          {byProduct.slice(0, 3).map(([p, kg]) => <div key={p}><dt>{pname(p)} available</dt><dd><b>{tonnes(kg)}</b></dd></div>)}
+          {byProduct.slice(0, 3).map(([p, kg]) => <div key={p}><dt>{t('{product} available', { product: pname(p) })}</dt><dd><b>{tonnes(kg)}</b></dd></div>)}
         </dl>
       )}
-      {data && list.length === 0 && <Empty title="No suppliers yet">Add the farms and mills you buy from, including your family's rice mill.</Empty>}
+      {data && list.length === 0 && <Empty title={t('No suppliers yet')}>{t('Add the farms and mills you buy from, including your family\'s rice mill.')}</Empty>}
       {list.length > 0 && (
         <>
           <div className="filters">
-            <label className="fld inline"><span>Product</span>
+            <label className="fld inline"><span>{t('Product')}</span>
               <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-                <option value="">All products</option>
+                <option value="">{t('All products')}</option>
                 {meta.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </label>
           </div>
           <div className="panel scroll">
             <table className="minw">
-              <thead><tr><th>Supplier</th><th>Product and grade</th><th className="r">Stock</th><th className="r">Price per kg</th><th className="hide-s">Updated</th></tr></thead>
+              <thead><tr><th>{t('Supplier')}</th><th>{t('Product and grade')}</th><th className="r">{t('Stock')}</th><th className="r">{t('Price per kg')}</th><th className="hide-s">{t('Updated')}</th></tr></thead>
               <tbody>
                 {rows.map((s) => (
                   <tr key={s.id} onClick={() => setEditing(s)}>
@@ -60,7 +61,7 @@ export function SuppliersPage() {
           </div>
         </>
       )}
-      <Dialog open={editing !== null} title={editing === 'new' ? 'Add supplier' : 'Edit supplier'} onClose={() => setEditing(null)}>
+      <Dialog open={editing !== null} title={editing === 'new' ? t('Add supplier') : t('Edit supplier')} onClose={() => setEditing(null)}>
         <SupplierForm
           initial={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
@@ -82,10 +83,10 @@ function SupplierForm({ initial, onSaved, onDeleted, onCancel }: { initial: Supp
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!v.name.trim()) { setErr('What is the supplier called?'); return; }
+    if (!v.name.trim()) { setErr(t('What is the supplier called?')); return; }
     try {
       const saved = initial ? await api<Supplier>(`/api/suppliers/${initial.id}`, { method: 'PATCH', body: v }) : await api<Supplier>('/api/suppliers', { method: 'POST', body: v });
-      toast(initial ? 'Supplier saved' : 'Supplier added');
+      toast(initial ? t('Supplier saved') : t('Supplier added'));
       onSaved(saved);
     } catch (x) {
       toast((x as Error).message);
@@ -94,24 +95,24 @@ function SupplierForm({ initial, onSaved, onDeleted, onCancel }: { initial: Supp
 
   return (
     <form className="fgrid" onSubmit={submit} noValidate>
-      <Field label="Name" error={err}><input value={v.name} onChange={(e) => { set('name', e.target.value); setErr(''); }} maxLength={160} autoFocus /></Field>
-      <Field label="Where they are"><input value={v.location} onChange={(e) => set('location', e.target.value)} maxLength={160} placeholder="Takengon, Aceh" /></Field>
-      <Field label="Product">
+      <Field label={t('Name')} error={err}><input value={v.name} onChange={(e) => { set('name', e.target.value); setErr(''); }} maxLength={160} autoFocus /></Field>
+      <Field label={t('Where they are')}><input value={v.location} onChange={(e) => set('location', e.target.value)} maxLength={160} placeholder={t('Takengon, Aceh')} /></Field>
+      <Field label={t('Product')}>
         <select value={v.product} onChange={(e) => set('product', e.target.value)}>{meta.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
       </Field>
-      <Field label="Grade" hint="For example Grade 1, 12% moisture"><input value={v.grade} onChange={(e) => set('grade', e.target.value)} maxLength={120} /></Field>
-      <Field label="Stock (kg)"><input type="number" min={0} step="any" value={v.stock_kg || ''} onChange={(e) => set('stock_kg', Number(e.target.value))} /></Field>
-      <Field label="Price per kg (Rp)" hint={v.price_idr_kg ? idr(v.price_idr_kg) : undefined}><input type="number" min={0} step="any" value={v.price_idr_kg || ''} onChange={(e) => set('price_idr_kg', Number(e.target.value))} /></Field>
-      <Field label="Contact" span><input value={v.contact} onChange={(e) => set('contact', e.target.value)} maxLength={300} /></Field>
-      <Field label="Notes" span><textarea rows={2} value={v.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} /></Field>
+      <Field label={t('Grade')} hint={t('For example Grade 1, 12% moisture')}><input value={v.grade} onChange={(e) => set('grade', e.target.value)} maxLength={120} /></Field>
+      <Field label={t('Stock (kg)')}><input type="number" min={0} step="any" value={v.stock_kg || ''} onChange={(e) => set('stock_kg', Number(e.target.value))} /></Field>
+      <Field label={t('Price per kg (Rp)')} hint={v.price_idr_kg ? idr(v.price_idr_kg) : undefined}><input type="number" min={0} step="any" value={v.price_idr_kg || ''} onChange={(e) => set('price_idr_kg', Number(e.target.value))} /></Field>
+      <Field label={t('Contact')} span><input value={v.contact} onChange={(e) => set('contact', e.target.value)} maxLength={300} /></Field>
+      <Field label={t('Notes')} span><textarea rows={2} value={v.notes} onChange={(e) => set('notes', e.target.value)} maxLength={2000} /></Field>
       <div className="factions span">
         {initial && <button type="button" className="btn s danger" onClick={async () => {
           if (!window.confirm(`Delete ${initial.name}?`)) return;
           try { await api(`/api/suppliers/${initial.id}`, { method: 'DELETE' }); onDeleted(initial.id); toast('Supplier deleted'); } catch (x) { toast((x as Error).message); }
-        }}>Delete</button>}
+        }}>{t('Delete')}</button>}
         <span className="grow" />
-        <button type="button" className="btn s" onClick={onCancel}>Cancel</button>
-        <button className="btn">{initial ? 'Save supplier' : 'Add supplier'}</button>
+        <button type="button" className="btn s" onClick={onCancel}>{t('Cancel')}</button>
+        <button className="btn">{initial ? t('Save supplier') : t('Add supplier')}</button>
       </div>
     </form>
   );

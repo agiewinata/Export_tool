@@ -18,6 +18,8 @@ export interface FetchOpts {
   body?: string;
   timeoutMs?: number;
   retries?: number;
+  /** First wait before a retry, doubled each time. A Retry-After header from the server wins. */
+  retryWaitMs?: number;
 }
 
 export type FetchFn = typeof fetch;
@@ -46,7 +48,9 @@ export async function fetchText(url: string, opts: FetchOpts): Promise<{ status:
       const text = await res.text();
       // Retry on rate limits and server errors only
       if ((res.status === 429 || res.status >= 500) && attempt < retries) {
-        await sleep(1500 * (attempt + 1));
+        const after = Number(res.headers.get('retry-after'));
+        const wait = Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : (opts.retryWaitMs ?? 1500) * 2 ** attempt;
+        await sleep(wait);
         continue;
       }
       return { status: res.status, text };

@@ -1,6 +1,7 @@
 import type { DB } from '../db.js';
 import { Cache, DAY } from '../lib/cache.js';
-import { fetchImports, summarize, comtradeUrl, PARTNER_NAMES, type YearSummary } from '../sources/comtrade.js';
+import { fetchImports, fetchExports, summarize, comtradeUrl, PARTNER_NAMES, type YearSummary } from '../sources/comtrade.js';
+import { INDONESIA_COMTRADE } from '../data/countries.js';
 import { forecastNextYear, type Forecast } from '../lib/forecast.js';
 import { MARKETS, type Market } from '../data/countries.js';
 import type { Product } from '../data/products.js';
@@ -17,6 +18,8 @@ export interface MarketDemand {
   forecast?: Forecast | null;
   sourceUrl?: string;
   fetchedAt?: number;
+  /** Second source: what Indonesia's own customs say they sold to this market in the same year */
+  mirror?: { year: number; indonesiaReportsUsd: number | null; marketReportsUsd: number; sourceUrl: string } | null;
 }
 
 const YEARS_BACK = 5;
@@ -52,6 +55,21 @@ export class DemandService {
     }
   }
 
+  /** Indonesia's reported exports of a product to every market, for one year. Cached like the import figures. */
+  private async mirror(hs: string, year: number): Promise<Record<string, number> | null> {
+    const key = `comtrade-x:${INDONESIA_COMTRADE}:${hs}:${year}`;
+    const hit = this.cache.get<Record<string, number>>(key);
+    if (hit?.fresh) return hit.value;
+    try {
+      const map = await fetchExports(INDONESIA_COMTRADE, hs, year, MARKETS.map((m) => m.comtrade));
+      const obj = Object.fromEntries(map);
+      this.cache.set(key, obj, 14 * DAY);
+      return obj;
+    } catch {
+      return hit?.value ?? null;
+    }
+  }
+
   private resultKey(m: Market, hs: string) {
     return `demand:${m.iso3}:${hs}`;
   }
@@ -71,6 +89,7 @@ export class DemandService {
       if (s) series.unshift(s);
     }
     const prev = series.find((s) => s.year === latest!.year - 1);
+    const mx = await this.mirror(p.hs, latest.year);
     const result: MarketDemand = {
       iso3: m.iso3,
       name: m.name,
@@ -84,6 +103,9 @@ export class DemandService {
       forecast: forecastNextYear(series.map((s) => ({ year: s.year, value: s.valueUsd }))),
       sourceUrl: comtradeUrl(m.comtrade, p.hs, latest.year, ''),
       fetchedAt: Date.now(),
+      mirror: mx
+        ? { year: latest.year, indonesiaReportsUsd: mx[String(m.comtrade)] ?? null, marketReportsUsd: latest.indonesiaValueUsd, sourceUrl: comtradeUrl(INDONESIA_COMTRADE, p.hs, latest.year, '', 'X', [m.comtrade]) }
+        : null,
     };
     this.cache.set(this.resultKey(m, p.hs), result, 7 * DAY);
   }

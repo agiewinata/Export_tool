@@ -1,3 +1,4 @@
+import { render } from '../src/lib/msg.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -175,10 +176,17 @@ describe('alerts', () => {
     db.prepare("INSERT INTO payments (buyer, label, amount_usd, due_date, paid_on, created_at, updated_at) VALUES ('B','Balance',70000,'2026-12-22','',?,?), ('B','Deposit',30000,'2026-12-26','',?,?), ('B','Old',1,'2026-01-01','2026-01-01',?,?)").run(now, now, now, now, now, now);
     const svc = new AlertService(db, ships, undefined, () => new Date('2026-12-24T09:00:00'));
     const a = await svc.compute();
-    const keys = a.map((x) => x.key.split(':')[0] + ':' + x.title.split(' ')[0]);
+    const keys = a.map((x) => x.key.split(':')[0] + ':' + render(x.title).split(' ')[0]);
     expect(keys).toEqual(expect.arrayContaining(['late:LATE', 'arriving:SOON', 'pay-late:Balance', 'pay-due:Deposit']));
-    expect(a.some((x) => x.title.includes('DONE') || x.title.includes('Old'))).toBe(false);
+    expect(a.some((x) => render(x.title).includes('DONE') || render(x.title).includes('Old'))).toBe(false);
     expect(svc.add(a)).toHaveLength(4);
+    // The same alerts read in Bahasa Indonesia, with Indonesian dates and numbers
+    const en = svc.list(100, 'en').alerts.map((x) => `${x.title}. ${x.detail}`);
+    const id = svc.list(100, 'id').alerts.map((x) => `${x.title}. ${x.detail}`);
+    expect(en).toContain('LATE to B is running late. It was due on 20 Dec 2026. Check with the carrier, or update the step if it has arrived.');
+    expect(id).toContain('LATE ke B terlambat. Seharusnya tiba pada 20 Des 2026. Tanyakan ke pelayaran, atau ubah tahapnya jika sudah tiba.');
+    expect(id).toContain('Pelunasan sebesar $70.000 dari B sudah lewat jatuh tempo. Jatuh tempo pada 22 Des 2026.');
+    expect(id).toContain('SOON tiba besok. Tiba di Singapore pada 25 Des 2026. Pastikan B sudah punya dokumen untuk bea cukai.');
     expect(svc.add(await svc.compute())).toHaveLength(0); // nothing new the second time
     expect(svc.list().unread).toBe(4);
     svc.markRead();
@@ -318,5 +326,46 @@ describe('API: prices, payments, suppliers, alerts', () => {
     const list = (await app.inject('/api/alerts')).json();
     expect(list.channels).toEqual({ telegram: true, whatsapp: false });
     expect(list.alerts.find((a: any) => a.kind === 'payment').sent).toBe('telegram');
+  });
+});
+
+describe('accuracy cross-checks', () => {
+  it('reads the second exchange rate source and measures the gap', async () => {
+    const { parseCheck, rateGap } = await import('../src/sources/fx.js');
+    const c = parseCheck({ result: 'success', base_code: 'USD', time_last_update_utc: 'Wed, 23 Dec 2026 00:02:31 +0000', rates: { USD: 1, IDR: 18400 } });
+    expect(c).toMatchObject({ source: 'ExchangeRate-API', date: '2026-12-23', idr: 18400 });
+    expect(rateGap(18426, 18400)).toBeCloseTo(0.0014, 3);
+    expect(() => parseCheck({ result: 'error' })).toThrow();
+  });
+
+  it("reads Indonesia's own export figures by partner, skipping breakdown rows", async () => {
+    const { fetchExports } = await import('../src/sources/comtrade.js');
+    const { setFetch } = await import('../src/lib/http.js');
+    let asked = '';
+    setFetch((async (url: string) => {
+      asked = String(url);
+      return new Response(JSON.stringify({ data: [
+        { reporterCode: 360, partnerCode: 702, partner2Code: 0, motCode: 0, customsCode: 'C00', period: '2025', cmdCode: '090111', flowCode: 'X', primaryValue: 21000000, netWgt: 4000000 },
+        { reporterCode: 360, partnerCode: 702, partner2Code: 0, motCode: 2100, customsCode: 'C00', period: '2025', cmdCode: '090111', flowCode: 'X', primaryValue: 20000000, netWgt: 3900000 },
+        { reporterCode: 360, partnerCode: 458, partner2Code: 0, motCode: 0, customsCode: 'C00', period: '2025', cmdCode: '090111', flowCode: 'X', primaryValue: 125000000, netWgt: 30000000 },
+        { reporterCode: 360, partnerCode: 458, partner2Code: 0, motCode: 0, customsCode: 'C00', period: '2025', cmdCode: '090111', flowCode: 'M', primaryValue: 9, netWgt: 1 },
+      ] }), { status: 200 });
+    }) as typeof fetch);
+    const m = await fetchExports(360, '090111', 2025, [702, 458]);
+    expect(asked).toContain('flowCode=X');
+    expect(asked).toContain('partnerCode=702,458');
+    expect(m.get(702)).toBe(21000000);
+    expect(m.get(458)).toBe(125000000);
+    setFetch((...a) => fetch(...a));
+  });
+
+  it('writes the same message in English and Bahasa Indonesia, with local dates and numbers', async () => {
+    const { msg, render } = await import('../src/lib/msg.js');
+    const m = msg('No name like this among {n} listed people and companies.', { n: 19635 });
+    expect(render(m, 'en')).toBe('No name like this among 19,635 listed people and companies.');
+    expect(render(m, 'id')).toBe('Tidak ada nama seperti ini di antara 19.635 orang dan perusahaan yang terdaftar.');
+    const d = msg('It was due on {date}.', { date: { date: '2026-08-17' } });
+    expect(render(d, 'en')).toBe('It was due on 17 Aug 2026.');
+    expect(render(d, 'id')).toBe('Jatuh tempo pada 17 Agu 2026.');
   });
 });

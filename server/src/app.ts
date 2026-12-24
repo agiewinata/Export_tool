@@ -13,10 +13,12 @@ import { MARKETS, getMarket } from './data/countries.js';
 import { PORTS } from './data/ports.js';
 import { seaRoute } from './data/sea.js';
 import { INDONESIA_RULES, MARKET_RULES, RULES_REVIEWED, type RuleItem } from './data/rules.js';
+import { tr, langOf } from './data/id.js';
 import { DemandService } from './services/demand.js';
 import { ShipmentService, ShipmentInput, STEPS } from './services/shipments.js';
 import { runChecks } from './services/health.js';
 import { fetchLatestTariff, type Tariff } from './sources/wits.js';
+import { fetchCheck, rateGap, type RateCheck } from './sources/fx.js';
 import { fetchBusinesses, type Business } from './sources/overpass.js';
 import { fetchRates, type Rates } from './sources/fx.js';
 import { readStatuses, recordStatus } from './lib/status.js';
@@ -81,21 +83,44 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     reply.code((err as { statusCode?: number }).statusCode ?? 500).send({ error: errMsg(err) });
   });
 
-  app.get('/api/meta', async () => ({
-    products: PRODUCTS.map(({ id, name, hs, hsLabel }) => ({ id, name, hs, hsLabel })),
-    markets: MARKETS.map(({ iso3, iso2, name, port, asean }) => ({ iso3, iso2, name, port, asean })),
+  // Remember the language the app is used in, so alerts sent to a phone use it too
+  let savedLang = (db.prepare("SELECT value FROM settings WHERE key = 'lang'").get() as { value: string } | undefined)?.value ?? '';
+  app.addHook('onRequest', async (req) => {
+    const h = req.headers['x-lang'];
+    if (typeof h !== 'string' || !req.url.startsWith('/api/')) return;
+    const l = langOf(h);
+    if (l !== savedLang) {
+      db.prepare("INSERT INTO settings (key, value) VALUES ('lang', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(l);
+      savedLang = l;
+    }
+  });
+
+  app.get('/api/meta', async (req) => {
+    const lang = langOf(req.headers['x-lang']);
+    return {
+    products: PRODUCTS.map(({ id, name, hs, hsLabel }) => ({ id, name: tr(lang, name), nameEn: name, hs, hsLabel: tr(lang, hsLabel), hsLabelEn: hsLabel })),
+    markets: MARKETS.map(({ iso3, iso2, name, port, asean }) => ({ iso3, iso2, name: tr(lang, name), nameEn: name, port, asean })),
     ports: PORTS.map(({ code, name, country, lat, lon }) => ({ code, name, country, lat, lon })),
     steps: STEPS,
     keys: { comtrade: Boolean(config.comtradeKey), terminal49: Boolean(config.terminal49Key), fred: Boolean(config.fredKey), telegram: channelReady('telegram'), whatsapp: channelReady('whatsapp') },
     passwordProtected: Boolean(config.appPassword),
-  }));
+    };
+  });
 
   // ---------- demand ----------
   app.get('/api/demand', async (req, reply) => {
     const { product } = z.object({ product: z.string() }).parse(req.query);
     const p = getProduct(product);
-    if (!p) return reply.code(404).send({ error: 'Unknown product' });
-    return { product: p.id, hs: p.hs, ...demand.list(p), source: 'UN Comtrade' };
+    const lang = langOf(req.headers['x-lang']);
+    if (!p) return reply.code(404).send({ error: tr(lang, 'Unknown product') });
+    const list = demand.list(p);
+    const markets = lang === 'en' ? list.markets : list.markets.map((m) => ({
+      ...m,
+      name: tr(lang, m.name),
+      message: m.message ? tr(lang, m.message) : m.message,
+      latest: m.latest ? { ...m.latest, topPartnerNames: m.latest.topPartnerNames.map((t) => ({ ...t, name: tr(lang, t.name) })) } : m.latest,
+    }));
+    return { product: p.id, hs: p.hs, ...list, markets, source: 'UN Comtrade' };
   });
 
   // ---------- rules ----------
@@ -103,7 +128,9 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     const q = z.object({ product: z.string(), market: z.string() }).parse(req.query);
     const p = getProduct(q.product);
     const m = getMarket(q.market);
-    if (!p || !m) return reply.code(404).send({ error: 'Unknown product or market' });
+    const lang = langOf(req.headers['x-lang']);
+    if (!p || !m) return reply.code(404).send({ error: tr(lang, 'Unknown product or market') });
+    const say = (r: RuleItem) => ({ ...r, key: r.title, title: tr(lang, r.title), detail: tr(lang, r.detail), link: r.link ? { ...r.link, label: tr(lang, r.link.label) } : undefined });
     const fits = (r: RuleItem) => (!r.plantOnly || p.isPlant) && (!r.products || r.products.includes(p.id));
     const mr = MARKET_RULES[m.iso3] ?? { items: [] };
     let tariff: (Tariff & { fetchedAt: number }) | null = null;
@@ -121,15 +148,17 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
       product: p.id,
       market: m.iso3,
       reviewed: RULES_REVIEWED,
-      exportNote: p.exportNote ?? null,
+      exportNote: p.exportNote ? tr(lang, p.exportNote) : null,
       originForm: m.originForm,
-      originAgreement: m.originAgreement,
+      originFormLabel: tr(lang, m.originForm),
+      originAgreement: tr(lang, m.originAgreement),
+      originAgreementEn: m.originAgreement,
       asean: m.asean,
       tariff,
-      tariffError,
-      importTax: mr.importTax ?? null,
-      indonesia: INDONESIA_RULES.filter(fits),
-      destination: mr.items.filter(fits),
+      tariffError: tariffError ? tr(lang, tariffError) : '',
+      importTax: mr.importTax ? { ...mr.importTax, label: tr(lang, mr.importTax.label), link: { ...mr.importTax.link, label: tr(lang, mr.importTax.link.label) } } : null,
+      indonesia: INDONESIA_RULES.filter(fits).map(say),
+      destination: mr.items.filter(fits).map(say),
       epingUrl: 'https://epingalert.org',
     };
   });
@@ -155,7 +184,15 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     try {
       const hit = await cache.remember<Rates>('fx:usd', 6 * HOUR, fetchRates);
       recordStatus(db, 'fx', true, 'Last call worked');
-      return { ...hit.value, fetchedAt: hit.fetchedAt, fresh: hit.fresh };
+      // Cross-check the rupiah against a second source. If it can't be reached, say so rather than hide it.
+      let check: (RateCheck & { gap: number; fetchedAt: number }) | { error: string } | null = null;
+      try {
+        const c = await cache.remember<RateCheck>('fx:check', 6 * HOUR, fetchCheck);
+        check = { ...c.value, gap: rateGap(hit.value.rates.IDR!, c.value.idr), fetchedAt: c.fetchedAt };
+      } catch (err) {
+        check = { error: errMsg(err) };
+      }
+      return { ...hit.value, fetchedAt: hit.fetchedAt, fresh: hit.fresh, check };
     } catch (err) {
       recordStatus(db, 'fx', false, errMsg(err));
       return reply.code(502).send({ error: errMsg(err) });

@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS alerts (
   level TEXT NOT NULL,
   title TEXT NOT NULL,
   detail TEXT NOT NULL DEFAULT '',
+  msg TEXT NOT NULL DEFAULT '',
   link TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   read_at INTEGER NOT NULL DEFAULT 0,
@@ -116,5 +117,8 @@ export function openDb(path: string): DB {
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(SCHEMA);
+  // Columns added after the first release
+  const has = (table: string, col: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === col);
+  if (!has('alerts', 'msg')) db.exec("ALTER TABLE alerts ADD COLUMN msg TEXT NOT NULL DEFAULT ''");
   return db;
 }

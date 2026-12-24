@@ -1,7 +1,8 @@
+import { lang, t } from './i18n';
 // Types for what the server sends, and small helpers to call it.
 
-export interface Product { id: string; name: string; hs: string; hsLabel: string }
-export interface Market { iso3: string; iso2: string; name: string; port: string; asean: boolean }
+export interface Product { id: string; name: string; nameEn: string; hs: string; hsLabel: string; hsLabelEn: string }
+export interface Market { iso3: string; iso2: string; name: string; nameEn: string; port: string; asean: boolean }
 export interface Port { code: string; name: string; country: string; lat: number; lon: number }
 export interface Meta {
   products: Product[];
@@ -31,17 +32,20 @@ export interface MarketDemand {
   forecast?: { year: number; value: number; low: number; high: number; trendGrowth: number; method: string } | null;
   sourceUrl?: string;
   fetchedAt?: number;
+  mirror?: { year: number; indonesiaReportsUsd: number | null; marketReportsUsd: number; sourceUrl: string } | null;
 }
 export interface DemandResponse { product: string; hs: string; markets: MarketDemand[]; loading: boolean; source: string }
 
-export interface RuleItem { title: string; detail: string; who: 'you' | 'buyer'; link?: { label: string; url: string } }
+export interface RuleItem { key?: string; title: string; detail: string; who: 'you' | 'buyer'; link?: { label: string; url: string } }
 export interface RulesResponse {
   product: string;
   market: string;
   reviewed: string;
   exportNote: string | null;
   originForm: string;
+  originFormLabel: string;
   originAgreement: string;
+  originAgreementEn: string;
   asean: boolean;
   tariff: { year: number; rate: number; min: number | null; max: number | null; type: string; lines: number | null; url: string; fetchedAt: number } | null;
   tariffError: string;
@@ -57,7 +61,8 @@ export interface Business {
 }
 export interface BuyersResponse { buyers: Business[]; fetchedAt: number; fresh: boolean; source: string }
 
-export interface Rates { date: string; base: 'USD'; rates: Record<string, number>; fetchedAt: number; fresh: boolean }
+export interface RateCheck { source: string; sourceUrl: string; date: string; idr: number; gap: number; fetchedAt: number }
+export interface Rates { date: string; base: 'USD'; rates: Record<string, number>; fetchedAt: number; fresh: boolean; check?: RateCheck | { error: string } | null }
 
 export interface LiveTracking {
   state: 'pending' | 'tracking' | 'failed' | 'stopped';
@@ -99,7 +104,7 @@ export class ApiError extends Error {
 export async function api<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
   const res = await fetch(path, {
     method: init?.method ?? 'GET',
-    headers: init?.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    headers: { 'X-Lang': lang(), ...(init?.body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
     body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
   const text = await res.text();
@@ -109,7 +114,7 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   } catch {
     json = null;
   }
-  if (!res.ok) throw new ApiError(json?.error ?? `The server answered ${res.status}`, res.status, json?.fields);
+  if (!res.ok) throw new ApiError(json?.error ?? t('The server answered {n}', { n: res.status }), res.status, json?.fields);
   return json as T;
 }
 
@@ -121,6 +126,7 @@ export interface TrustCheck {
   label: string;
   verdict: Verdict;
   detail: string;
+  asOf?: number;
   source: string;
   sourceUrl: string;
   hits?: Array<{ list: string; id: string; name: string; matched: string; type: string; program: string; score: number }>;

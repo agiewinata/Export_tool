@@ -1,4 +1,6 @@
-export const fmt = (n: number, d = 0) => n.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
+import { locale, numLocale, t } from './i18n';
+
+export const fmt = (n: number, d = 0) => n.toLocaleString(numLocale(), { maximumFractionDigits: d, minimumFractionDigits: d });
 
 export function money(n: number, d = 0): string {
   return (n < 0 ? '−$' : '$') + fmt(Math.abs(n), d);
@@ -7,9 +9,9 @@ export function money(n: number, d = 0): string {
 /** $1.2m, $340k */
 export function moneyShort(n: number): string {
   const a = Math.abs(n);
-  if (a >= 1e9) return `$${fmt(n / 1e9, 1)}bn`;
-  if (a >= 1e6) return `$${fmt(n / 1e6, a >= 1e8 ? 0 : 1)}m`;
-  if (a >= 1e3) return `$${fmt(n / 1e3, 0)}k`;
+  if (a >= 1e9) return t('${v}bn', { v: fmt(n / 1e9, 1) });
+  if (a >= 1e6) return t('${v}m', { v: fmt(n / 1e6, a >= 1e8 ? 0 : 1) });
+  if (a >= 1e3) return t('${v}k', { v: fmt(n / 1e3, 0) });
   return `$${fmt(n, 0)}`;
 }
 
@@ -23,8 +25,8 @@ export function pct(f: number | null | undefined, d = 0, sign = false): string {
 
 export function tonnes(kg: number | null | undefined): string {
   if (!kg) return '–';
-  if (kg >= 1e9) return `${fmt(kg / 1e9, 1)}m t`;
-  if (kg >= 1e6) return `${fmt(kg / 1e6, kg >= 1e8 ? 0 : 1)}k t`;
+  if (kg >= 1e9) return t('{v}m t', { v: fmt(kg / 1e9, 1) });
+  if (kg >= 1e6) return t('{v}k t', { v: fmt(kg / 1e6, kg >= 1e8 ? 0 : 1) });
   return `${fmt(kg / 1000, kg < 1e4 ? 1 : 0)} t`;
 }
 
@@ -33,18 +35,30 @@ export function day(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  return d.toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+
+/** 24 December 2026 */
+export function longDay(iso?: string | null): string {
+  const d = iso ? new Date(iso.length === 10 ? iso + 'T00:00:00' : iso) : new Date();
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+/** Nov 2026 */
+export function monthYear(iso: string): string {
+  const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale(), { month: 'short', year: 'numeric' });
 }
 
 export function ago(ms: number | null | undefined): string {
-  if (!ms) return 'never';
+  if (!ms) return t('never');
   const s = Math.round((Date.now() - ms) / 1000);
-  if (s < 90) return 'just now';
+  if (s < 90) return t('just now');
   const m = Math.round(s / 60);
-  if (m < 90) return `${m} min ago`;
+  if (m < 90) return t('{n} min ago', { n: m });
   const h = Math.round(m / 60);
-  if (h < 36) return `${h} h ago`;
-  return `${Math.round(h / 24)} days ago`;
+  if (h < 36) return t('{n} h ago', { n: h });
+  return t('{n} days ago', { n: Math.round(h / 24) });
 }
 
 /** Days from today to a date, rounded */
@@ -52,7 +66,7 @@ export function daysUntil(iso: string): number | null {
   if (!iso) return null;
   const d = new Date(iso.length === 10 ? iso + 'T00:00:00' : iso);
   if (Number.isNaN(d.getTime())) return null;
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  return Math.round((d.getTime() - t.getTime()) / 864e5);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((d.getTime() - today.getTime()) / 864e5);
 }

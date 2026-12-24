@@ -157,12 +157,12 @@ button.ship:focus-visible{outline:2px solid #2453e6;outline-offset:1px}
 }
 @media(max-width:760px){
  .fgrid{grid-template-columns:minmax(0,1fr)}
- .theme{margin-left:auto}
+
  .toptitle{display:none}
  .vbar{grid-template-columns:auto}
  .vbar .mbar{display:none}
  .legend{display:none}
- header.top.noctx{display:none}
+ header.top.noctx{padding-top:6px;padding-bottom:6px}
  .brand{flex:none}
  .mapview{height:auto}
 }
@@ -220,3 +220,16 @@ nav .n.badge{background:var(--late);color:#fff;border-radius:9px;padding:1px 7px
  table.minw{min-width:600px}
  .pgrid{grid-template-columns:minmax(0,1fr)}
 }
+
+/* language switch */
+.langbtn{display:inline-flex;align-items:center;height:32px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:12px;font-weight:600;color:var(--ink2);gap:2px}
+.langbtn span{display:grid;place-items:center;min-width:30px;height:26px;border-radius:6px}
+.langbtn span.on{background:var(--s2);color:var(--ink)}
+.langbtn:hover{border-color:var(--ink3)}
+.langbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.bell+.langbtn{margin-left:0}
+
+/* cross-checks and estimates */
+.pill.est{font-size:11px;padding:1px 7px;margin-right:4px;vertical-align:1px}
+.mirror .kv{margin-top:8px}
+.mirror .faint{margin-top:6px}

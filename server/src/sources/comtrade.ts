@@ -43,8 +43,8 @@ export interface YearSummary {
 export const previewQueue = new Queue(1200);
 export const keyQueue = new Queue(250);
 
-export function comtradeUrl(reporter: number, hs: string, year: number, key = config.comtradeKey): string {
-  const q = `reporterCode=${reporter}&period=${year}&cmdCode=${hs}&flowCode=M`;
+export function comtradeUrl(reporter: number, hs: string, year: number, key = config.comtradeKey, flow: 'M' | 'X' = 'M', partners?: number[]): string {
+  const q = `reporterCode=${reporter}&period=${year}&cmdCode=${hs}&flowCode=${flow}${partners?.length ? `&partnerCode=${partners.join(',')}` : ''}`;
   return key
     ? `https://comtradeapi.un.org/data/v1/get/C/A/HS?${q}`
     : `https://comtradeapi.un.org/public/v1/preview/C/A/HS?${q}`;
@@ -52,8 +52,23 @@ export function comtradeUrl(reporter: number, hs: string, year: number, key = co
 
 /** All import records (every partner) for one reporter, product and year. Empty array when the year has no data yet. */
 export async function fetchImports(reporter: number, hs: string, year: number): Promise<ComtradeRecord[]> {
+  return fetchFlow(reporter, hs, year, 'M');
+}
+
+/**
+ * What a country's own customs say it exported to each partner. Used as a second
+ * source next to each market's import figures (a "mirror" check).
+ */
+export async function fetchExports(reporter: number, hs: string, year: number, partners: number[]): Promise<Map<number, number>> {
+  const rows = (await fetchFlow(reporter, hs, year, 'X', partners)).filter(isTotalRow);
+  const out = new Map<number, number>();
+  for (const r of rows) if (r.partnerCode !== 0 && (r.primaryValue ?? 0) > 0) out.set(r.partnerCode, (out.get(r.partnerCode) ?? 0) + (r.primaryValue ?? 0));
+  return out;
+}
+
+async function fetchFlow(reporter: number, hs: string, year: number, flow: 'M' | 'X', partners?: number[]): Promise<ComtradeRecord[]> {
   const key = config.comtradeKey;
-  const url = comtradeUrl(reporter, hs, year, key);
+  const url = comtradeUrl(reporter, hs, year, key, flow, partners);
   const queue = key ? keyQueue : previewQueue;
   const { status, json, text } = await queue.run(() =>
     fetchJson<ComtradeResponse>(url, {
@@ -68,7 +83,7 @@ export async function fetchImports(reporter: number, hs: string, year: number): 
   if (status === 400 || status === 404) return [];
   if (status !== 200 || !json) throw new SourceError('UN Comtrade', `UN Comtrade answered ${status}: ${text.slice(0, 120)}`, status);
   if (json.error) throw new SourceError('UN Comtrade', `UN Comtrade error: ${json.error}`);
-  return (json.data ?? []).filter((r) => r.flowCode === 'M' && String(r.cmdCode) === hs);
+  return (json.data ?? []).filter((r) => r.flowCode === flow && String(r.cmdCode) === hs);
 }
 
 const isTotalRow = (r: ComtradeRecord) =>

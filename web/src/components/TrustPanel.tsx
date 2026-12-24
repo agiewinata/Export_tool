@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { api, type TrustResult, type Verdict } from '../api';
-import { ago } from '../format';
+import { ago, day } from '../format';
 import { useApp } from '../state';
 import { Ext } from './ui';
+import { k, t } from '../i18n';
 
 export const VERDICT: Record<Verdict, { label: string; tone: string }> = {
-  pass: { label: 'Passed', tone: 'good' },
-  warn: { label: 'Check this', tone: 'warn' },
-  fail: { label: 'Failed', tone: 'bad' },
-  unknown: { label: 'Not checked', tone: '' },
+  pass: { label: k('Passed'), tone: 'good' },
+  warn: { label: k('Check this'), tone: 'warn' },
+  fail: { label: k('Failed'), tone: 'bad' },
+  unknown: { label: k('Not checked'), tone: '' },
 };
 
 export function VerdictPill({ v, children }: { v: Verdict; children?: string }) {
-  return <span className={`pill ${VERDICT[v].tone}`}>{children ?? VERDICT[v].label}</span>;
+  return <span className={`pill ${VERDICT[v].tone}`}>{children ?? t(VERDICT[v].label)}</span>;
 }
 
 /** Runs and shows the buyer trust check for one buyer */
@@ -57,21 +58,21 @@ export function TrustPanel({ name, country, website = '', email = '', onResult }
   return (
     <section className="trust" aria-labelledby="tr-h">
       <div className="ph0">
-        <h3 id="tr-h">Buyer check</h3>
+        <h3 id="tr-h">{t('Buyer check')}</h3>
         {result && <VerdictPill v={result.verdict} />}
       </div>
-      <p className="faint">Looks for this name on the US and UN sanctions lists and in Singapore's company register, checks the website's age, and looks for common scam signs.</p>
+      <p className="faint">{t('Looks for this name on the US and UN sanctions lists and in Singapore\'s company register, checks the website\'s age, and looks for common scam signs.')}</p>
       <div className="tfields">
-        <label className="fld"><span>Website</span><input value={site} onChange={(e) => setSite(e.target.value)} placeholder="example.com" /></label>
-        <label className="fld"><span>Email</span><input value={mail} onChange={(e) => setMail(e.target.value)} placeholder="name@example.com" /></label>
+        <label className="fld"><span>{t('Website')}</span><input value={site} onChange={(e) => setSite(e.target.value)} placeholder={t('example.com')} /></label>
+        <label className="fld"><span>{t('Email')}</span><input value={mail} onChange={(e) => setMail(e.target.value)} placeholder={t('name@example.com')} /></label>
       </div>
       <div className="acts" style={{ marginTop: 12 }}>
-        <button className="btn s" onClick={run} disabled={busy}>{busy ? 'Checking. The first check downloads the lists' : result ? 'Check again' : 'Check this buyer'}</button>
-        {result && !busy && <button className="linkbtn" onClick={() => setOpen((x) => !x)}>{open ? 'Hide details' : 'Show details'}</button>}
+        <button className="btn s" onClick={run} disabled={busy}>{busy ? t('Checking. The first check downloads the lists') : result ? t('Check again') : t('Check this buyer')}</button>
+        {result && !busy && <button className="linkbtn" onClick={() => setOpen((x) => !x)}>{open ? t('Hide details') : t('Show details')}</button>}
       </div>
       {result && (
         <>
-          <p className={`mt tsum ${VERDICT[result.verdict].tone}`}>{result.summary} <span className="faint">Checked {ago(result.checkedAt)}.</span></p>
+          <p className={`mt tsum ${VERDICT[result.verdict].tone}`}>{result.summary} <span className="faint">{t('Checked {when}', { when: ago(result.checkedAt) })}.</span></p>
           {open && (
             <ul className="tlist">
               {result.checks.map((c) => (
@@ -81,7 +82,7 @@ export function TrustPanel({ name, country, website = '', email = '', onResult }
                   {c.hits && c.hits.length > 0 && (
                     <ul className="sub">
                       {c.hits.slice(0, 5).map((h) => (
-                        <li key={h.list + h.id}>{h.name}{h.matched !== h.name ? `, also known as ${h.matched}` : ''} <span className="faint">({h.program || h.type}, {Math.round(h.score * 100)}% alike)</span></li>
+                        <li key={h.list + h.id}>{h.name}{h.matched !== h.name ? t(', also known as {name}', { name: h.matched }) : ''} <span className="faint">({h.program || h.type}, {t('{n}% alike', { n: Math.round(h.score * 100) })})</span></li>
                       ))}
                     </ul>
                   )}
@@ -90,12 +91,12 @@ export function TrustPanel({ name, country, website = '', email = '', onResult }
                       {c.companies.slice(1, 4).map((x) => <li key={x.uen}>{x.name}, UEN {x.uen} <span className="faint">({x.status})</span></li>)}
                     </ul>
                   )}
-                  {c.sourceUrl && <p className="faint"><Ext href={c.sourceUrl}>{c.source}</Ext></p>}
+                  {c.sourceUrl && <p className="faint"><Ext href={c.sourceUrl}>{c.source}</Ext>{c.asOf ? t(', list downloaded {date}', { date: day(new Date(c.asOf).toISOString()) }) : ''}</p>}
                 </li>
               ))}
             </ul>
           )}
-          <p className="faint mt">A pass is not a guarantee. For a first order, ask for a deposit or a letter of credit.</p>
+          <p className="faint mt">{t('A pass is not a guarantee. For a first order, ask for a deposit or a letter of credit.')}</p>
         </>
       )}
     </section>
