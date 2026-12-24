@@ -27,7 +27,7 @@ export class RegisteredService {
   }
 
   private key(p: Product) {
-    return `acra-ssic:${p.ssic.join(',')}`;
+    return `acra-ssic:${p.ssic.join(',')}${p.custom ? `|${p.keywords?.[0] ?? ''}` : ''}`;
   }
 
   ensure(p: Product): void {
@@ -35,7 +35,11 @@ export class RegisteredService {
     if (Date.now() - (this.failedAt.get(p.id) ?? 0) < RETRY_AFTER_MS) return;
     const job = (async () => {
       try {
-        const r = await this.fetcher(p.ssic);
+        if (!p.ssic.length && !(p.custom && p.keywords?.length)) {
+          this.cache.set(this.key(p), { traders: [], codes: [], partsRead: 0, partsFailed: 0 } satisfies RegisteredList, 14 * DAY);
+          return;
+        }
+        const r = await this.fetcher(p.ssic, p.custom ? p.keywords?.[0] ?? '' : '');
         // A partial read is kept for a day only, so the missing parts are asked again soon
         this.cache.set(this.key(p), { ...r, codes: p.ssic } satisfies RegisteredList, r.partsFailed ? 1 * DAY : 14 * DAY);
         recordStatus(this.db, 'acra', true, `Read the register for ${p.name}`);

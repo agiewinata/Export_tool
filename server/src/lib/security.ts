@@ -84,6 +84,8 @@ const COSTLY: Array<{ test: (req: FastifyRequest) => boolean; max: number; windo
   { test: (r) => r.method === 'POST' && r.url.startsWith('/api/trust'), max: 30, windowMs: 10 * 60_000, what: 'check a buyer' },
   { test: (r) => r.method === 'POST' && /^\/api\/shipments\/\d+\/refresh/.test(r.url), max: 20, windowMs: 10 * 60_000, what: 'refresh tracking' },
   { test: (r) => r.method === 'GET' && r.url.startsWith('/api/buyers'), max: 120, windowMs: 10 * 60_000, what: 'search for buyers' },
+  { test: (r) => r.method === 'GET' && r.url.startsWith('/api/hs'), max: 200, windowMs: 10 * 60_000, what: 'search for HS codes' },
+  { test: (r) => r.method === 'POST' && r.url.startsWith('/api/products'), max: 30, windowMs: 10 * 60_000, what: 'add products' },
   { test: (r) => UNSAFE.has(r.method) && r.url.startsWith('/api/'), max: 600, windowMs: 10 * 60_000, what: 'save changes' },
 ];
 

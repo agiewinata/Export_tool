@@ -19,10 +19,13 @@ const SourcesPage = lazy(() => import('./pages/SourcesPage').then((m) => ({ defa
 const AlertsPage = lazy(() => import('./pages/AlertsPage').then((m) => ({ default: m.AlertsPage })));
 const PricesPage = lazy(() => import('./pages/PricesPage').then((m) => ({ default: m.PricesPage })));
 const PaymentsPage = lazy(() => import('./pages/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
+const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
+const ProductPage = lazy(() => import('./pages/ProductPage').then((m) => ({ default: m.ProductPage })));
 const SuppliersPage = lazy(() => import('./pages/SuppliersPage').then((m) => ({ default: m.SuppliersPage })));
 
 const NAV: Array<[string, string, string]> = [
   ['/', k('Map'), 'map'],
+  ['/products', k('Products'), 'box'],
   ['/demand', k('Demand'), 'demand'],
   ['/prices', k('World prices'), 'prices'],
   ['/rules', k('Rules'), 'rules'],
@@ -146,6 +149,8 @@ export function Shell() {
           <Route path="/prices" element={<PricesPage />} />
           <Route path="/payments" element={<PaymentsPage />} />
           <Route path="/suppliers" element={<SuppliersPage />} />
+          <Route path="/products" element={<ProductsPage />} />
+          <Route path="/products/:id" element={<ProductPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         </Suspense>

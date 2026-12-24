@@ -1,15 +1,14 @@
 // Values that must be one of Muara's own lists. Checking them on the server keeps made-up
 // codes out of the database, where they would end up on maps, papers and messages.
 import { z } from 'zod';
-import { PRODUCTS } from '../data/products.js';
+import { getProduct } from '../data/products.js';
 import { MARKETS } from '../data/countries.js';
 import { PORTS } from '../data/ports.js';
 
-const ids = new Set(PRODUCTS.map((p) => p.id));
 const markets = new Set(MARKETS.map((m) => m.iso3));
 const ports = new Set(PORTS.map((p) => p.code));
 
-export const productId = z.string().trim().refine((v) => ids.has(v), 'Pick one of the products in the list.');
+export const productId = z.string().trim().max(40).refine((v) => Boolean(getProduct(v)), 'Pick one of the products in the list.');
 export const marketCode = z.string().trim().toUpperCase().refine((v) => markets.has(v), 'Pick one of the countries in the list.');
 export const portCode = z.string().trim().toUpperCase().refine((v) => ports.has(v), 'Pick one of the ports in the list.');
 

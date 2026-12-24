@@ -105,6 +105,17 @@ CREATE TABLE IF NOT EXISTS trust_checks (
   result TEXT NOT NULL,
   checked_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  hs TEXT NOT NULL,
+  hs_label TEXT NOT NULL,
+  is_plant INTEGER NOT NULL DEFAULT 0,
+  keywords TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DemandResponse, Rates, RulesResponse, Supplier } from '../api';
-import { ago, day, fmt, idr, money } from '../format';
+import { ago, day, fmt, idr, money, inSentence } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, Field, PageHead, SourceLine } from '../components/ui';
 import { t } from '../i18n';
@@ -93,7 +93,7 @@ export function CostsPage() {
 
   return (
     <div className="pad">
-      <PageHead title={t('What {product} costs your buyer in {market}', { product: p.name.toLowerCase(), market: m.name })}>
+      <PageHead title={t('What {product} costs your buyer in {market}', { product: inSentence(p), market: m.name })}>
         {t('Put in your price and freight. The tariff, tax and exchange rates fill in live, and you can change any of them.')}
       </PageHead>
       {fx.error && <Banner tone="bad">{t('Exchange rates did not load:')} {fx.error}</Banner>}

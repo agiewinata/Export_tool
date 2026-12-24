@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { DemandResponse, MarketDemand, Season, SeasonsResponse } from '../api';
-import { ago, money, moneyShort, pct, tonnes } from '../format';
+import { ago, money, moneyShort, pct, tonnes, inSentence } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, Loading, PageHead, SourceLine } from '../components/ui';
 import { k, locale, t } from '../i18n';
@@ -44,7 +44,7 @@ export function DemandPage() {
 
   return (
     <div className="pad">
-      <PageHead title={t('Who buys {product}', { product: p.name.toLowerCase() })}>
+      <PageHead title={t('Who buys {product}', { product: inSentence(p) })}>
         {t("How much each country imports of HS {hs} ({label}), from UN Comtrade's official trade figures. Countries report once a year, so the newest year is usually last year or the year before.", { hs: p.hs, label: p.hsLabel })}
       </PageHead>
       {error && <Banner tone="bad">{error}</Banner>}

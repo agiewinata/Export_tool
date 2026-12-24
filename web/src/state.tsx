@@ -7,6 +7,8 @@ interface AppState {
   market: string;
   setProduct: (id: string) => void;
   setMarket: (iso3: string) => void;
+  /** Reads the product list again, after you add or change a product */
+  reloadMeta: () => Promise<void>;
   toast: (msg: string) => void;
 }
 
@@ -35,9 +37,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toastMsg, setToastMsg] = useState('');
   const timer = useRef<number>(0);
 
-  useEffect(() => {
-    api<Meta>('/api/meta').then(setMeta, (e) => setError(e.message));
-  }, []);
+  const reloadMeta = useCallback(() => api<Meta>('/api/meta').then(setMeta, (e) => setError(e.message)), []);
+  useEffect(() => { void reloadMeta(); }, [reloadMeta]);
 
   const setProduct = useCallback((id: string) => { setProductState(id); store('muara.product', id); }, []);
   const setMarket = useCallback((iso3: string) => { setMarketState(iso3); store('muara.market', iso3); }, []);
@@ -53,7 +54,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const m = meta.markets.some((x) => x.iso3 === market) ? market : meta.markets[0]!.iso3;
 
   return (
-    <Ctx.Provider value={{ meta, product: p, market: m, setProduct, setMarket, toast }}>
+    <Ctx.Provider value={{ meta, product: p, market: m, setProduct, setMarket, toast, reloadMeta }}>
       {children}
       <div className={`toast${toastMsg ? ' on' : ''}`} role="status">{toastMsg}</div>
     </Ctx.Provider>

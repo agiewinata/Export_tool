@@ -12,7 +12,8 @@ import { MAX_ROWS, marketCode, parseChange, productId } from './lib/known.js';
 import { SourceError } from './lib/http.js';
 import type { DB } from './db.js';
 import { Cache, DAY, HOUR } from './lib/cache.js';
-import { PRODUCTS, getProduct } from './data/products.js';
+import { allProducts, getProduct } from './data/products.js';
+import { CatalogService, ProductInput } from './services/catalog.js';
 import { MARKETS, getMarket } from './data/countries.js';
 import { PORTS } from './data/ports.js';
 import { seaRoute } from './data/sea.js';
@@ -61,10 +62,11 @@ export interface AppDeps {
   alerts?: AlertService;
   seasons?: SeasonService;
   registered?: RegisteredService;
+  catalog?: CatalogService;
   serveWeb?: boolean;
 }
 
-export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, seasons = new SeasonService(db), registered = new RegisteredService(db), serveWeb = true }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, seasons = new SeasonService(db), registered = new RegisteredService(db), catalog = new CatalogService(db), serveWeb = true }: AppDeps): Promise<FastifyInstance> {
   alerts ??= new AlertService(db, shipments, prices);
   // HTTPS when a certificate is given in .env (TLS_CERT and TLS_KEY), so the password can't be read on the way
   const https = config.tlsCert && config.tlsKey ? { key: readFileSync(config.tlsKey), cert: readFileSync(config.tlsCert) } : null;
@@ -87,9 +89,10 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   // Host check, cross-site check, password, limits and browser protection headers (see SECURITY.md)
   registerSecurity(app, { password: config.appPassword, allowedHosts: config.allowedHosts });
 
-  app.setErrorHandler((err, _req, reply) => {
+  app.setErrorHandler((err, req, reply) => {
+    const lang = langOf(req.headers['x-lang']);
     if (err instanceof z.ZodError) {
-      reply.code(400).send({ error: 'Some fields are missing or not valid.', fields: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+      reply.code(400).send({ error: tr(lang, 'Some fields are missing or not valid.'), fields: err.issues.map((i) => ({ path: i.path.join('.'), message: tr(lang, i.message) })) });
       return;
     }
     const code = (err as { statusCode?: number }).statusCode ?? 500;
@@ -97,10 +100,16 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     // is an inside error: log it, and don't show its details, which can describe the database.
     if (code >= 500 && !(err instanceof SourceError)) {
       console.error(err);
-      reply.code(500).send({ error: 'Something went wrong on the server. Try again, and check the server log if it keeps happening.' });
+      reply.code(500).send({ error: tr(lang, 'Something went wrong on the server. Try again, and check the server log if it keeps happening.') });
       return;
     }
-    reply.code(code).send({ error: errMsg(err) });
+    // Fastify's own wording for a bad body is written for programmers
+    const fc = (err as { code?: string }).code;
+    const plain = fc === 'FST_ERR_CTP_INVALID_JSON_BODY' || fc === 'FST_ERR_CTP_EMPTY_JSON_BODY' || err instanceof SyntaxError ? 'Muara could not read what was sent. Reload the page and try again.'
+      : fc === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 'That is too much to send at once.'
+      : fc === 'FST_ERR_CTP_INVALID_MEDIA_TYPE' ? 'Muara only accepts forms sent from its own pages.'
+      : null;
+    reply.code(code).send({ error: tr(lang, plain ?? errMsg(err)) });
   });
 
   // Remember the language the app is used in, so alerts sent to a phone use it too
@@ -118,7 +127,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   app.get('/api/meta', async (req) => {
     const lang = langOf(req.headers['x-lang']);
     return {
-    products: PRODUCTS.map(({ id, name, hs, hsLabel }) => ({ id, name: tr(lang, name), nameEn: name, hs, hsLabel: tr(lang, hsLabel), hsLabelEn: hsLabel })),
+    products: allProducts().map(({ id, name, hs, hsLabel, custom }) => ({ id, name: custom ? name : tr(lang, name), nameEn: name, hs, hsLabel: custom ? hsLabel : tr(lang, hsLabel), hsLabelEn: hsLabel, custom: Boolean(custom) })),
     markets: MARKETS.map(({ iso3, iso2, name, port, asean }) => ({ iso3, iso2, name: tr(lang, name), nameEn: name, port, asean })),
     ports: PORTS.map(({ code, name, country, lat, lon }) => ({ code, name, country, lat, lon })),
     steps: STEPS,
@@ -141,6 +150,23 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
       latest: m.latest ? { ...m.latest, topPartnerNames: m.latest.topPartnerNames.map((t) => ({ ...t, name: tr(lang, t.name) })) } : m.latest,
     }));
     return { product: p.id, hs: p.hs, ...list, markets, source: 'UN Comtrade' };
+  });
+
+  // ---------- products, including the ones you add ----------
+  app.get('/api/products', async () => ({ products: catalog.overview(), max: 50 }));
+  app.get('/api/hs', async (req) => {
+    const { q } = z.object({ q: z.string().trim().min(2).max(80) }).parse(req.query);
+    return { results: await catalog.search(q), source: 'HS 2022, UN Comtrade reference list' };
+  });
+  app.post('/api/products', async (req, reply) => reply.code(201).send(await catalog.create(ProductInput.parse(req.body))));
+  app.patch('/api/products/:pid', async (req) => {
+    const { pid } = z.object({ pid: z.string().regex(/^p-[0-9a-f]{10}$/) }).parse(req.params);
+    return catalog.update(pid, parseChange(ProductInput, req.body));
+  });
+  app.delete('/api/products/:pid', async (req) => {
+    const { pid } = z.object({ pid: z.string().regex(/^p-[0-9a-f]{10}$/) }).parse(req.params);
+    catalog.remove(pid);
+    return { ok: true };
   });
 
   // ---------- busiest months for each market ----------
@@ -181,7 +207,8 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     const lang = langOf(req.headers['x-lang']);
     if (!p || !m) return reply.code(404).send({ error: tr(lang, 'Unknown product or market') });
     const say = (r: RuleItem) => ({ ...r, key: r.title, title: tr(lang, r.title), detail: tr(lang, r.detail), link: r.link ? { ...r.link, label: tr(lang, r.link.label) } : undefined });
-    const fits = (r: RuleItem) => (!r.plantOnly || p.isPlant) && (!r.products || r.products.includes(p.id));
+    // A product the user added gets only the rules that apply to every product; none of its own were checked by hand
+    const fits = (r: RuleItem) => (!r.plantOnly || p.isPlant) && (!r.products || (!p.custom && r.products.includes(p.id)));
     const mr = MARKET_RULES[m.iso3] ?? { items: [] };
     let tariff: (Tariff & { fetchedAt: number }) | null = null;
     let tariffError = '';
@@ -210,6 +237,10 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
       indonesia: INDONESIA_RULES.filter(fits).map(say),
       destination: mr.items.filter(fits).map(say),
       epingUrl: 'https://epingalert.org',
+      checked: !p.custom,
+      custom: Boolean(p.custom),
+      hs: p.hs,
+      hsLabel: p.hsLabel,
     };
   });
 
@@ -219,8 +250,10 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     const p = getProduct(q.product);
     const m = getMarket(q.market);
     if (!p || !m) return reply.code(404).send({ error: 'Unknown product or market' });
+    // A product added without words to search for has nothing to ask OpenStreetMap
+    if (!p.buyerTags.length) return { buyers: [], fetchedAt: Date.now(), fresh: true, source: 'OpenStreetMap contributors' };
     try {
-      const hit = await cache.remember<Business[]>(`osm:${m.iso2}:${p.id}`, 7 * DAY, () => fetchBusinesses(m.iso2, p.buyerTags));
+      const hit = await cache.remember<Business[]>(`osm:${m.iso2}:${p.id}${p.custom ? `:${(p.keywords ?? []).join(',')}` : ''}`, 7 * DAY, () => fetchBusinesses(m.iso2, p.buyerTags));
       recordStatus(db, 'overpass', true, 'Last call worked');
       return { buyers: hit.value, fetchedAt: hit.fetchedAt, fresh: hit.fresh, source: 'OpenStreetMap contributors' };
     } catch (err) {

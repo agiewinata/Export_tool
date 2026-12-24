@@ -177,6 +177,8 @@ export interface RegisteredTrader {
   ssic: string;
   activity: string;
   ownWords: string;
+  /** Found because the company's own description mentions this word */
+  byWord?: string;
 }
 
 const LIVE = ['Live', 'Live Company'];
@@ -207,16 +209,27 @@ export const MAX_TRADERS = 5000;
  * Every live company in the Singapore register whose main registered business is one of `codes`
  * (Singapore Standard Industrial Classification, SSIC 2020). Asks each of the 27 parts of the register.
  */
-export async function fetchRegisteredTraders(codes: string[]): Promise<{ traders: RegisteredTrader[]; partsRead: number; partsFailed: number }> {
+export async function fetchRegisteredTraders(codes: string[], word = ''): Promise<{ traders: RegisteredTrader[]; partsRead: number; partsFailed: number }> {
+  if (word && !/^[\p{L}\p{N}]{3,24}$/u.test(word)) word = '';
   const out: RegisteredTrader[] = [];
   let partsRead = 0;
   let partsFailed = 0;
   let inARow = 0;
   for (const id of ACRA_DATASETS) {
-    const filters = encodeURIComponent(JSON.stringify({ primary_ssic_code: codes, entity_status_description: LIVE }));
     try {
-      const rows = await get(`${BASE}?resource_id=${id}&filters=${filters}&limit=2000`, 2);
-      for (const r of rows.slice(0, 2000)) if (out.length < MAX_TRADERS * 2) out.push(toTrader(r));
+      // By registered activity code, and for a product the user added, by a word in the company's own description
+      if (codes.length) {
+        const filters = encodeURIComponent(JSON.stringify({ primary_ssic_code: codes, entity_status_description: LIVE }));
+        const rows = await get(`${BASE}?resource_id=${id}&filters=${filters}&limit=2000`, 2);
+        for (const r of rows.slice(0, 2000)) if (out.length < MAX_TRADERS * 2) out.push(toTrader(r));
+      }
+      if (word) {
+        const filters = encodeURIComponent(JSON.stringify({ entity_status_description: LIVE }));
+        const q = encodeURIComponent(JSON.stringify({ primary_user_described_activity: word }));
+        const rows = await get(`${BASE}?resource_id=${id}&q=${q}&filters=${filters}&limit=500`, 2);
+        const re = new RegExp(`\\b${word}`, 'iu');
+        for (const r of rows.slice(0, 500)) if (out.length < MAX_TRADERS * 2 && re.test(String(r.primary_user_described_activity ?? ''))) out.push({ ...toTrader(r), byWord: word });
+      }
       partsRead++;
       inARow = 0;
     } catch {

@@ -70,3 +70,8 @@ export function daysUntil(iso: string): number | null {
   today.setHours(0, 0, 0, 0);
   return Math.round((d.getTime() - today.getTime()) / 864e5);
 }
+
+/** A product's name inside a sentence: built-in names read as ordinary words, your own keep the capitals you typed */
+export function inSentence(p: { name: string; custom?: boolean }): string {
+  return p.custom ? p.name : p.name.toLowerCase();
+}

@@ -195,6 +195,40 @@ await step('Registered traders in Singapore, coffee', async () => {
   return `${r.json.traders.length} live companies with activity 46223, ${r.json.partsRead} of 27 parts read${r.json.partsFailed ? `, ${r.json.partsFailed} failed` : ''} in ${Math.round((Date.now() - started) / 1000)} s. For example ${ex}`;
 });
 
+await step('HS code list, search in English and Bahasa Indonesia', async () => {
+  const started = Date.now();
+  const r = await get('/api/hs?q=kopi');
+  if (r.status !== 200) throw new Error(r.json.error ?? `answered ${r.status}`);
+  const kopi = r.json.results ?? [];
+  if (kopi[0]?.code !== '090111') throw new Error(`"kopi" found ${kopi[0]?.code ?? 'nothing'} first`);
+  const checks: Array<[string, string]> = [['vanili', '090510'], ['udang beku', '0306'], ['rumput laut', '1212'], ['minyak kelapa', '1513']];
+  const got: string[] = [];
+  for (const [q, want] of checks) {
+    const x = (await get(`/api/hs?q=${encodeURIComponent(q)}`)).json.results ?? [];
+    if (!x[0]?.code?.startsWith(want)) throw new Error(`"${q}" found ${x[0]?.code ?? 'nothing'} first, expected ${want}`);
+    got.push(`${q} ${x[0].code}`);
+  }
+  return `downloaded and searched in ${Math.round((Date.now() - started) / 1000)} s. kopi ${kopi[0].code} (${kopi[0].text}), ${got.join(', ')}`;
+});
+
+await step('Your own product: vanilla, demand and rules', async () => {
+  const add = await get('/api/products', { name: 'Vanili Papua', hs: '090510', isPlant: true, keywords: ['vanili'] });
+  if (add.status !== 201) throw new Error(add.json.error ?? `answered ${add.status}`);
+  const id = (add.json.product ?? add.json).id;
+  const started = Date.now();
+  let r = await get(`/api/demand?product=${id}`);
+  while (r.json.loading && Date.now() - started < 12 * 60_000) {
+    await new Promise((res) => setTimeout(res, 5000));
+    r = await get(`/api/demand?product=${id}`);
+  }
+  const ready = r.json.markets.filter((m: any) => m.state === 'ready' && m.latest);
+  if (!ready.length) throw new Error('no country has figures for HS 090510');
+  const top = [...ready].sort((a: any, b: any) => b.latest.valueUsd - a.latest.valueUsd)[0];
+  const rules = await get(`/api/rules?product=${id}&market=SGP`);
+  if (rules.json.checked !== false) throw new Error('rules for an own product were not marked as not checked by hand');
+  return `${ready.length} of ${r.json.markets.length} countries have figures for HS 090510; biggest ${top.name} ${usd(top.latest.valueUsd)} in ${top.latest.year}. Rules marked not checked by hand, tariff in Singapore ${rules.json.tariff ? `${rules.json.tariff.rate}% (${rules.json.tariff.year})` : rules.json.tariffError || 'not given'}`;
+});
+
 await app.close();
 if (github) console.log(`::${failed ? 'error' : 'notice'} title=Live check (${failed ? `${failed} failed` : 'all live'})::${ghEscape(lines.join('\n'))}`);
 console.log(failed ? `\n${failed} check(s) failed` : '\nEvery live check worked');

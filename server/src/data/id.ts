@@ -266,6 +266,21 @@ export const ID: Record<string, string> = {
   '{pass} of {total} checks passed. Look at the {rest} marked below before you ship.': '{pass} dari {total} pengecekan lolos. Periksa {rest} yang ditandai di bawah sebelum mengirim.',
   'The Singapore register could not be read right now. Try again in a few minutes.': 'Daftar perusahaan Singapura tidak dapat dibaca sekarang. Coba lagi beberapa menit lagi.',
   'UN Comtrade is limiting requests right now. Try again in a few minutes.': 'UN Comtrade sedang membatasi permintaan. Coba lagi beberapa menit lagi.',
+  'Some fields are missing or not valid.': 'Ada kolom yang kosong atau tidak valid.',
+  'Muara could not read what was sent. Reload the page and try again.': 'Muara tidak bisa membaca data yang dikirim. Muat ulang halaman lalu coba lagi.',
+  'That is too much to send at once.': 'Data yang dikirim terlalu banyak untuk sekali kirim.',
+  'Muara only accepts forms sent from its own pages.': 'Muara hanya menerima formulir yang dikirim dari halamannya sendiri.',
+  'Something went wrong on the server. Try again, and check the server log if it keeps happening.': 'Ada masalah di server. Coba lagi, dan periksa log server jika terus terjadi.',
+  'Use letters, numbers and simple punctuation only.': 'Gunakan huruf, angka, dan tanda baca sederhana saja.',
+  'An HS code is 6 digits.': 'Kode HS terdiri dari 6 digit.',
+  'That HS code is not in the HS 2022 list. Search for your product to find its code.': 'Kode HS itu tidak ada di daftar HS 2022. Cari produk Anda untuk menemukan kodenya.',
+  'Muara keeps at most 50 products of your own. Delete one first.': 'Muara menyimpan paling banyak 50 produk milik Anda. Hapus salah satu dulu.',
+  'Only products you added can be changed.': 'Hanya produk yang Anda tambahkan yang bisa diubah.',
+  'Only products you added can be deleted.': 'Hanya produk yang Anda tambahkan yang bisa dihapus.',
+  'The HS code list could not be downloaded a few minutes ago. Try again in 10 minutes.': 'Daftar kode HS tidak bisa diunduh beberapa menit lalu. Coba lagi 10 menit lagi.',
+  'Pick one of the products in the list.': 'Pilih salah satu produk di daftar.',
+  'Pick one of the countries in the list.': 'Pilih salah satu negara di daftar.',
+  'Pick one of the ports in the list.': 'Pilih salah satu pelabuhan di daftar.',
 };
 
 export type Lang = 'en' | 'id';

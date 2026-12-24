@@ -4,6 +4,7 @@ import { api, type RuleItem, type RulesResponse } from '../api';
 import { ago, day, fmt } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, Loading, PageHead, SourceLine } from '../components/ui';
+import { Unchecked } from '../components/Unchecked';
 import { t } from '../i18n';
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -75,6 +76,7 @@ export function RulesPage() {
             </p>
           )}
           {data.exportNote && <Banner tone="warn">{data.exportNote}</Banner>}
+          {data.checked === false && <Unchecked data={data} />}
 
           <div className="progline">
             <span className="mbar"><i style={{ width: `${all.length ? (doneCount / all.length) * 100 : 0}%` }} /></span>

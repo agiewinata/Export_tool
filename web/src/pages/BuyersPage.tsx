@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type Business, type BuyersResponse } from '../api';
-import { ago } from '../format';
+import { ago, inSentence } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Empty, Ext, Loading, PageHead, SourceLine } from '../components/ui';
 import { TrustPanel } from '../components/TrustPanel';
@@ -63,7 +63,7 @@ export function BuyersPage() {
     <div className="pad">
       <PageHead title={t('{product} businesses in {market}', { product: p.name, market: m.name })} actions={!reg && rows.length > 0 && <button className="btn s" onClick={download}>{t('Download list')}</button>}>
         {reg
-          ? t('Companies in the Singapore company register whose main registered business is trading {product}. Every one is a live company, but the register has no email or phone, so look each one up before you write.', { product: p.name.toLowerCase() })
+          ? t('Companies in the Singapore company register whose main registered business is trading {product}. Every one is a live company, but the register has no email or phone, so look each one up before you write.', { product: inSentence(p) })
           : t('Roasters, wholesalers, importers and shops listed on OpenStreetMap, with whatever contact details they have published. These are business listings, so check each one before you send samples.')}
       </PageHead>
       {market === 'SGP' && (
@@ -91,7 +91,7 @@ export function BuyersPage() {
           {rows.length === 0 ? (
             <Empty title={t('No matches')}>
               {data.buyers.length === 0
-                ? t('OpenStreetMap has no {product} businesses tagged in {market} yet. Try another market, or look at the Demand page for where Indonesia already sells.', { product: p.name.toLowerCase(), market: m.name })
+                ? t('OpenStreetMap has no {product} businesses tagged in {market} yet. Try another market, or look at the Demand page for where Indonesia already sells.', { product: inSentence(p), market: m.name })
                 : t('Clear the search or show businesses without contact details.')}
             </Empty>
           ) : (

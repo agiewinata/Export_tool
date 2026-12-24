@@ -18,6 +18,12 @@ export interface Product {
    * From the SSIC 2020 list published by the Singapore Department of Statistics.
    */
   ssic: string[];
+  /** Added by the user in the app, not one of the products checked by hand */
+  custom?: boolean;
+  /** Words that find buyers of a product the user added (in business names and descriptions) */
+  keywords?: string[];
+  /** The user's own notes on the product */
+  notes?: string;
 }
 
 export const PRODUCTS: Product[] = [
@@ -102,6 +108,17 @@ export const PRODUCTS: Product[] = [
   },
 ];
 
+/** Products the user added, loaded from the database (see services/catalog.ts) */
+let custom: Product[] = [];
+
+export function setCustomProducts(list: Product[]): void {
+  custom = list;
+}
+
+export function allProducts(): Product[] {
+  return [...PRODUCTS, ...custom];
+}
+
 export function getProduct(id: string): Product | undefined {
-  return PRODUCTS.find((p) => p.id === id);
+  return PRODUCTS.find((p) => p.id === id) ?? custom.find((p) => p.id === id);
 }

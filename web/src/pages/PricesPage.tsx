@@ -1,6 +1,6 @@
 import { useApp, useLoad } from '../state';
 import type { PricesResponse, PriceSummary, Rates } from '../api';
-import { ago, fmt, money, monthYear, pct } from '../format';
+import { ago, fmt, money, monthYear, pct, inSentence } from '../format';
 import { Banner, Empty, Ext, Loading, PageHead, SourceLine } from '../components/ui';
 import { t } from '../i18n';
 
@@ -15,14 +15,14 @@ export function PricesPage() {
 
   return (
     <div className="pad">
-      <PageHead title={t('World prices for {product}', { product: p.name.toLowerCase() })}>
+      <PageHead title={t('World prices for {product}', { product: inSentence(p) })}>
         {t('The benchmark prices traders quote against, from the IMF, updated once a month. Use them to see whether your offer is high or low.')}
       </PageHead>
       {error && <Banner tone="bad">{error}</Banner>}
       {loading && !data && <Loading>{t('Getting prices')}</Loading>}
       {data?.errors.map((e) => <Banner key={e.id} tone="bad">{t(e.label)}: {e.message}</Banner>)}
       {data && data.series.length === 0 && data.errors.length === 0 && (
-        <Empty title={t('No world benchmark for {product}', { product: p.name.toLowerCase() })}>{t('The IMF publishes monthly benchmarks for coffee, cocoa and rice. For {product}, the average import price on the Demand page is the best guide.', { product: p.name.toLowerCase() })}</Empty>
+        <Empty title={t('No world benchmark for {product}', { product: inSentence(p) })}>{t('The IMF publishes monthly benchmarks for coffee, cocoa and rice. For {product}, the average import price on the Demand page is the best guide.', { product: inSentence(p) })}</Empty>
       )}
       <div className="pgrid">
         {data?.series.map((s) => <PriceCard key={s.id} s={s} idr={idr} />)}

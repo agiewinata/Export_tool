@@ -172,6 +172,54 @@ After supplier prices, busiest months and the Singapore traders list were added,
 
 Names such as `__proto__`, `../../etc/passwd` and a 10,000-letter name got a plain "not found" or "not valid" answer. The new lists keep the protections from points 2, 3 and 14: a forged address is refused, and other websites can't read the answers.
 
+## Round 5: adding your own products (December 2026)
+
+Adding products brings new things people can type (a name, buyer words, notes, an HS code search) and a new outside list (the UN's HS 2022 code list). I attacked them on a local test copy whose outside sources were replaced by hostile fakes. Nothing was sent to the real outside services. Four weak spots turned up and are fixed.
+
+### 21. Made-up codes in a bad download (fixed)
+
+**The attack:** a code list that had extra rows added: a second copy of a real code with script in its text, codes that don't belong to any heading, and a 200,000-letter description.
+
+**What happened:** a second copy of code 999999 with script in its text was offered in the search. The browser showed it as text, so nothing ran, but a made-up code could have been picked.
+
+**The fix:** each code is kept once, a six-digit code only counts when its four-digit heading and two-digit chapter are in the list too, and chapter 99 ("commodities not specified") is never offered, since no one can export under it. A list with fewer than 4,000 codes is refused. Descriptions are cut to 400 letters.
+
+### 22. Bare numbers as buyer words (fixed)
+
+Buyer words like `x{1,9999}` were cleaned down to `9999`, which then went into the OpenStreetMap and Singapore register searches as a word. It was harmless, but useless. A buyer word now needs at least one letter, and the words are cleaned again each time they are read back from the database.
+
+### 23. Programmer wording for a bad body (fixed)
+
+A body with `__proto__` in it was refused, which is right, but with Fastify's wording "Body is not valid JSON but content-type is set to 'application/json'". It now says "Muara could not read what was sent. Reload the page and try again." in English or Bahasa Indonesia.
+
+### 24. Breaking out of the outside searches (checked, was safe)
+
+Names with quotes, brackets or pattern signs such as `Kopi"];out;node(1);out;("` and `(.*)(.*)` are refused. Buyer words are cut to letters and digits before they reach OpenStreetMap or the Singapore register, so only plain words like `rotan|rattan|kursi` were ever sent.
+
+### 25. Script in the name, notes and code list (checked, was safe)
+
+A name with `<img onerror>` is refused. Notes with `<script>` and a code description with script in it were shown in a real browser as plain text, and nothing ran.
+
+### 26. Guessing product addresses (checked, was safe)
+
+Paths like `..%2f..%2fapi%2fmeta`, `__proto__`, a built-in product's id and ids of the wrong length got "not valid" or "not found". Built-in products can't be changed or deleted.
+
+### 27. Sneaked fields and prototype keys (checked, was safe)
+
+A body that sets its own `id`, `custom`, `ssic`, buyer search or label is saved with Muara's own id and those fields are ignored. Bodies with `__proto__` or `constructor.prototype` are refused.
+
+### 28. Floods and size (checked, was safe)
+
+A 3 MB body is refused. Notes over 1,000 letters and more than 6 buyer words are refused. Saving products is limited to 30 every 10 minutes, code searches to 200, and a made-up `X-Forwarded-For` address doesn't reset the limit. Each copy of Muara keeps at most 50 products of your own.
+
+### 29. Deleting a product that is in use, and other websites (checked, was safe)
+
+Deleting a product that a deal, supplier or shipment uses is refused until those move. Saving or deleting from another website is refused, and so is a code that isn't in the HS list. With `APP_PASSWORD` set, every product address asks for the password.
+
+### 30. Slow patterns in the code search (checked, was safe)
+
+Searches like `(a+)+$`, 80 letters, hidden right-to-left marks and fancy Unicode letters all answered in 22 ms together. 81 letters or more is refused.
+
 ## What is left for you
 
 1. **Set a strong `APP_PASSWORD` before anyone else can reach Muara.** At least 10 characters. Four unrelated words, like `mango harbour violet tractor`, are strong and easy to type on a phone.

@@ -4,12 +4,13 @@ An all-in-one export platform for Indonesian exporters. It shows who buys your p
 
 Every screen works in English and Bahasa Indonesia. Tap **EN / ID** at the top to switch. Papers for buyers (invoices, packing lists) always print in English, because that is what foreign buyers and their customs need.
 
-Starts with green coffee to Singapore and Malaysia. It also covers rice, mango, cocoa, pepper and coconut, and 15 markets across Asia, the Gulf, the US and Europe.
+Starts with green coffee to Singapore and Malaysia. It also covers rice, mango, cocoa, pepper and coconut, and 15 markets across Asia, the Gulf, the US and Europe. You can add anything else you sell on the **Products** page: type what it is in English or Bahasa Indonesia, pick its HS code from the UN's list, and it gets its own page with where it sells, the rules, buyers, deals and suppliers.
 
 ## What is live and where it comes from
 
 | Screen | Where the data comes from | Needs |
 | --- | --- | --- |
+| **Products** | Each product's own page. For products you add, the HS code comes from the UN's HS 2022 list (downloaded once a month). Demand, tariffs and buyers are live. The papers list is the general one every export needs, marked as not checked by hand, with links to INSW and ePing to confirm product-specific rules | Nothing |
 | **Demand** | UN Comtrade, each country's official import figures (value, weight, suppliers), with a trend estimate for next year. Each big supplier's price per kg, so you can see where Indonesia's price sits. The busiest and quietest months, from three years of monthly figures | Nothing. A free key makes the first load faster |
 | **World prices** | IMF benchmark prices for arabica, robusta, cocoa and rice, through FRED, monthly | Nothing. A free FRED key is optional |
 | **Rules** | Import tariff live from the World Bank (WITS). Papers checklist written by hand from each agency's site, with links and a review date | Nothing |

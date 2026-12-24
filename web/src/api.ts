@@ -1,7 +1,10 @@
 import { lang, t } from './i18n';
 // Types for what the server sends, and small helpers to call it.
 
-export interface Product { id: string; name: string; nameEn: string; hs: string; hsLabel: string; hsLabelEn: string }
+export interface Product { id: string; name: string; nameEn: string; hs: string; hsLabel: string; hsLabelEn: string; custom?: boolean }
+/** A product in the Products list, with how much of your work uses it */
+export interface ProductRow { id: string; name: string; hs: string; hsLabel: string; isPlant: boolean; custom: boolean; keywords: string[]; notes: string; deals: number; suppliers: number; shipments: number }
+export interface HsMatch { code: string; text: string; heading: string; chapter: string }
 export interface Market { iso3: string; iso2: string; name: string; nameEn: string; port: string; asean: boolean }
 export interface Port { code: string; name: string; country: string; lat: number; lon: number }
 export interface Meta {
@@ -69,6 +72,11 @@ export interface RulesResponse {
   indonesia: RuleItem[];
   destination: RuleItem[];
   epingUrl: string;
+  /** False for a product you added: only the rules for every product apply, and nobody has checked its own */
+  checked?: boolean;
+  custom?: boolean;
+  hs?: string;
+  hsLabel?: string;
 }
 
 export interface Business {
