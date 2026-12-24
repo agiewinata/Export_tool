@@ -30,5 +30,13 @@ export const config = {
   comtradeKey: process.env.COMTRADE_KEY || '',
   terminal49Key: process.env.TERMINAL49_KEY || '',
   trackingRefreshMinutes: num(process.env.TRACKING_REFRESH_MINUTES, 30),
+  fredKey: process.env.FRED_KEY || '',
+  telegramBotToken: process.env.TELEGRAM_BOT_TOKEN || '',
+  telegramChatId: process.env.TELEGRAM_CHAT_ID || '',
+  whatsappToken: process.env.WHATSAPP_TOKEN || '',
+  whatsappPhoneId: process.env.WHATSAPP_PHONE_NUMBER_ID || '',
+  whatsappTo: process.env.WHATSAPP_TO || '',
+  whatsappTemplate: process.env.WHATSAPP_TEMPLATE || '',
+  whatsappLang: process.env.WHATSAPP_TEMPLATE_LANG || 'en',
   userAgent: 'Muara/1.0 (export platform; https://github.com/agiewinata/Export_tool)',
 };

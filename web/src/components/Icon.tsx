@@ -17,6 +17,10 @@ const PATHS: Record<string, string> = {
   print: '<path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4Z"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  prices: '<path d="M4 19h16"/><path d="M7 16V9M12 16V5M17 16v-4"/>',
+  payments: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  suppliers: '<path d="M3 20V10l5-4 5 4v10M13 20v-6h8v6M3 20h18"/>',
+  bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16Z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
   moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/>',
 };
 

@@ -12,12 +12,19 @@ const SOURCES: Info[] = [
   { id: 'wits', name: 'World Bank WITS', powers: 'Import tariffs on the Rules and Landed cost pages', cost: 'Free, no key', site: 'https://wits.worldbank.org' },
   { id: 'overpass', name: 'OpenStreetMap', powers: 'Buyer finder', cost: 'Free, no key', site: 'https://www.openstreetmap.org' },
   { id: 'fx', name: 'Frankfurter', powers: 'Exchange rates for Landed cost', cost: 'Free, no key', site: 'https://frankfurter.dev' },
+  { id: 'ofac', name: 'US Treasury OFAC', powers: 'Buyer check: US sanctions list', cost: 'Free, no key. Downloaded once a day', site: 'https://sanctionslist.ofac.treas.gov/Home/static/sdn.html' },
+  { id: 'un', name: 'UN Security Council', powers: 'Buyer check: UN sanctions list', cost: 'Free, no key. Downloaded once a day', site: 'https://www.un.org/sc/suborg/en/sanctions/un-sc-consolidated-list.html' },
+  { id: 'acra', name: 'ACRA on data.gov.sg', powers: 'Buyer check: Singapore company register', cost: 'Free, no key', site: 'https://data.gov.sg/dataset/acra-information-on-corporate-entities' },
+  { id: 'rdap', name: 'RDAP domain records', powers: 'Buyer check: how old a website is', cost: 'Free, no key', site: 'https://about.rdap.org' },
+  { id: 'fred', name: 'IMF prices on FRED', powers: 'World prices for coffee, cocoa and rice', cost: 'Free. A free FRED key is optional', site: 'https://fred.stlouisfed.org' },
+  { id: 'telegram', name: 'Telegram', powers: 'Alerts on your phone', cost: 'Free. You make your own bot', site: 'https://core.telegram.org/bots' },
+  { id: 'whatsapp', name: 'WhatsApp Cloud API', powers: 'Alerts on WhatsApp', cost: 'Paid. Meta charges for each message it delivers', site: 'https://developers.facebook.com/docs/whatsapp/cloud-api' },
   { id: 'terminal49', name: 'Terminal49', powers: 'Carrier tracking, arrival dates and live ship positions', cost: 'Paid. Reading tracking needs a trial, pay-as-you-go or yearly plan. Live ship positions need their Routing Data add-on.', site: 'https://www.terminal49.com' },
 ];
 
 export function SourcesPage() {
   const { meta, toast } = useApp();
-  const { data, setData } = useLoad<{ statuses: SourceStatus[]; keys: { comtrade: boolean; terminal49: boolean } }>('/api/sources');
+  const { data, setData } = useLoad<{ statuses: SourceStatus[]; keys: { comtrade: boolean; terminal49: boolean; fred: boolean; telegram: boolean; whatsapp: boolean } }>('/api/sources');
   const [busy, setBusy] = useState(false);
   const [tiles, setTiles] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -59,14 +66,16 @@ export function SourcesPage() {
           <tbody>
             {SOURCES.map((s) => {
               const x = st(s.id);
-              const needsKey = s.id === 'terminal49' && !(data?.keys.terminal49 ?? meta.keys.terminal49);
+              const keys = data?.keys ?? meta.keys;
+              const needsKey = (s.id === 'terminal49' && !keys.terminal49) || (s.id === 'whatsapp' && !keys.whatsapp);
+              const notSet = s.id === 'telegram' && !keys.telegram;
               return (
                 <tr key={s.id} className="static">
                   <td><b><Ext href={s.site}>{s.name}</Ext></b></td>
                   <td className="mute">{s.powers}</td>
                   <td>
-                    {needsKey ? <span className="pill warn">Needs a key</span> : !x ? <span className="pill">Not checked yet</span> : <span className={`pill ${x.ok ? 'good' : 'bad'}`}>{x.ok ? 'Working' : 'Not working'}</span>}
-                    {x && !needsKey && <small className="block">{x.message} <span className="faint">{ago(x.checkedAt)}</span></small>}
+                    {needsKey ? <span className="pill warn">Needs a key</span> : notSet ? <span className="pill">Not set up</span> : !x ? <span className="pill">Not checked yet</span> : <span className={`pill ${x.ok ? 'good' : 'bad'}`}>{x.ok ? 'Working' : 'Not working'}</span>}
+                    {x && !needsKey && !notSet && <small className="block">{x.message} <span className="faint">{ago(x.checkedAt)}</span></small>}
                   </td>
                   <td className="hide-s mute">{s.cost}</td>
                 </tr>
@@ -88,6 +97,9 @@ export function SourcesPage() {
           <p className="mute mt">Keys go in the file named <code>.env</code> next to the app, then restart Muara. Nothing here is sent anywhere except to that service.</p>
           <ol className="howto">
             <li><b>Terminal49</b> for tracking. Make an account at <Ext href="https://www.terminal49.com">terminal49.com</Ext>, start a trial or plan, copy the API key and add the line <code>TERMINAL49_KEY=your key</code>.</li>
+            <li><b>Telegram</b> for alerts, free. The Alerts page has the steps.</li>
+            <li><b>WhatsApp</b> for alerts, paid per message. The Alerts page has the steps.</li>
+            <li><b>FRED</b>, optional and free, at <Ext href="https://fred.stlouisfed.org/docs/api/api_key.html">fred.stlouisfed.org</Ext>. Add <code>FRED_KEY=your key</code>. World prices work without it.</li>
             <li><b>UN Comtrade</b>, optional. Sign up free at <Ext href="https://comtradedeveloper.un.org">comtradedeveloper.un.org</Ext>, subscribe to the free plan and add <code>COMTRADE_KEY=your key</code>.</li>
           </ol>
           {!meta.keys.terminal49 && <Banner tone="warn">Without a Terminal49 key, ships on the map are placed from the dates you enter, and the map says so.</Banner>}
@@ -99,6 +111,8 @@ export function SourcesPage() {
             <li><b>Tariffs</b> are the standard rate. A certificate of origin can lower it, and your buyer's broker confirms the final rate.</li>
             <li><b>Papers lists</b> are checked by hand and dated, with a link to each agency. For changes, ePing emails you when a country plans new rules.</li>
             <li><b>Buyers</b> are businesses that list themselves on OpenStreetMap. It is not a customs list of importers.</li>
+            <li><b>Buyer check</b> searches the sanctions lists and, for Singapore, the company register. For other countries, ask for the buyer's registration number and check it yourself.</li>
+            <li><b>World prices</b> are monthly averages from the IMF, not daily market prices.</li>
           </ul>
         </section>
       </div>

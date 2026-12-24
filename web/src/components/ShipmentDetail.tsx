@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import type { Payment } from '../api';
 import { api, type Shipment } from '../api';
 import { ago, day, daysUntil, money, tonnes } from '../format';
 import { isLate, voyageFraction } from '../lib/geo';
@@ -32,6 +34,14 @@ export function ShipmentDetail({ s, onChange, onEdit }: { s: Shipment; onChange:
   const late = isLate(s);
   const live = s.live;
   const product = meta.products.find((p) => p.id === s.product)?.name ?? s.product;
+  const [pays, setPays] = useState<Payment[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    api<{ payments: Payment[] }>('/api/payments').then((r) => alive && setPays(r.payments.filter((p) => p.shipment_id === s.id)), () => {});
+    return () => { alive = false; };
+  }, [s.id]);
+  const paid = (pays ?? []).filter((p) => p.paid_on).reduce((n, p) => n + p.amount_usd, 0);
+  const billed = (pays ?? []).reduce((n, p) => n + p.amount_usd, 0);
 
   async function refresh() {
     setBusy(true);
@@ -120,6 +130,13 @@ export function ShipmentDetail({ s, onChange, onEdit }: { s: Shipment; onChange:
           </>
         )}
       </section>
+
+      {pays && (
+        <p className="paysum">
+          {pays.length === 0 ? 'No payments added for this shipment yet. ' : `Paid ${money(paid)} of ${money(billed)}${s.value_usd && Math.round(billed) !== Math.round(s.value_usd) ? ` (the shipment is worth ${money(s.value_usd)})` : ''}. `}
+          <Link to="/payments">{pays.length ? 'See payments' : 'Add the deposit and balance'}</Link>
+        </p>
+      )}
 
       <h3 className="mt">Steps</h3>
       <ol className="steps">

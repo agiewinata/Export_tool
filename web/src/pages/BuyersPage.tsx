@@ -4,6 +4,7 @@ import { api, type Business, type BuyersResponse } from '../api';
 import { ago } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Empty, Ext, Loading, PageHead, SourceLine } from '../components/ui';
+import { TrustPanel } from '../components/TrustPanel';
 
 function initials(name: string): string {
   const w = name.replace(/[^\p{L}\p{N} ]/gu, '').trim().split(/\s+/);
@@ -114,6 +115,7 @@ export function BuyersPage() {
                     <button className="btn s" onClick={() => nav('/deals')}>Open Deals</button>
                   </div>
                   <p className="faint mt"><Ext href={cur.osmUrl}>See this listing on OpenStreetMap</Ext></p>
+                  <TrustPanel key={cur.id} name={cur.name} country={market} website={cur.website} email={cur.email} />
                 </section>
               )}
             </div>

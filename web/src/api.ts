@@ -8,7 +8,7 @@ export interface Meta {
   markets: Market[];
   ports: Port[];
   steps: string[];
-  keys: { comtrade: boolean; terminal49: boolean };
+  keys: { comtrade: boolean; terminal49: boolean; fred: boolean; telegram: boolean; whatsapp: boolean };
   passwordProtected: boolean;
 }
 
@@ -112,3 +112,51 @@ export async function api<T>(path: string, init?: { method?: string; body?: unkn
   if (!res.ok) throw new ApiError(json?.error ?? `The server answered ${res.status}`, res.status, json?.fields);
   return json as T;
 }
+
+// ---------- added: trust check, prices, payments, suppliers, alerts ----------
+
+export type Verdict = 'pass' | 'warn' | 'fail' | 'unknown';
+export interface TrustCheck {
+  id: 'ofac' | 'un' | 'registry' | 'website' | 'email';
+  label: string;
+  verdict: Verdict;
+  detail: string;
+  source: string;
+  sourceUrl: string;
+  hits?: Array<{ list: string; id: string; name: string; matched: string; type: string; program: string; score: number }>;
+  companies?: Array<{ uen: string; name: string; status: string; type: string; registered: string; address: string; activity: string; score: number }>;
+}
+export interface TrustResult {
+  input: { name: string; country: string; website: string; email: string };
+  verdict: Verdict;
+  summary: string;
+  checks: TrustCheck[];
+  checkedAt: number;
+}
+
+export interface PriceSummary {
+  id: string; label: string; note: string; unitLabel: string;
+  latest: { date: string; value: number }; latestPerKg: number;
+  change1m: number | null; change12m: number | null;
+  history: Array<{ date: string; value: number; perKg: number }>;
+  sourceUrl: string; fetchedAt: number; fresh: boolean;
+}
+export interface PricesResponse { series: PriceSummary[]; errors: Array<{ id: string; label: string; message: string }> }
+
+export interface Payment {
+  id: number; shipment_id: number | null; buyer: string; label: string; method: string; amount_usd: number;
+  due_date: string; paid_on: string; paid_idr: number; note: string; created_at: number; updated_at: number;
+}
+export type PaymentInput = Omit<Payment, 'id' | 'created_at' | 'updated_at'>;
+
+export interface Supplier {
+  id: number; name: string; location: string; product: string; grade: string; stock_kg: number; price_idr_kg: number;
+  contact: string; notes: string; created_at: number; updated_at: number;
+}
+export type SupplierInput = Omit<Supplier, 'id' | 'created_at' | 'updated_at'>;
+
+export interface Alert {
+  key: string; kind: 'shipment' | 'payment' | 'price' | 'buyer'; level: 'bad' | 'warn' | 'info';
+  title: string; detail: string; link: string; created_at: number; read_at: number; sent: string;
+}
+export interface AlertsResponse { alerts: Alert[]; unread: number; channels: { telegram: boolean; whatsapp: boolean } }

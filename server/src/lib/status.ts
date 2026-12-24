@@ -1,6 +1,6 @@
 import type { DB } from '../db.js';
 
-export type SourceId = 'comtrade' | 'wits' | 'overpass' | 'fx' | 'terminal49';
+export type SourceId = 'comtrade' | 'wits' | 'overpass' | 'fx' | 'terminal49' | 'ofac' | 'un' | 'acra' | 'rdap' | 'fred' | 'telegram' | 'whatsapp';
 
 export interface SourceStatus {
   source: SourceId;

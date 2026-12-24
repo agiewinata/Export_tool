@@ -20,6 +20,11 @@ import { fetchLatestTariff, type Tariff } from './sources/wits.js';
 import { fetchBusinesses, type Business } from './sources/overpass.js';
 import { fetchRates, type Rates } from './sources/fx.js';
 import { readStatuses, recordStatus } from './lib/status.js';
+import { TrustService } from './services/trust.js';
+import { PriceService } from './services/prices.js';
+import { AlertService } from './services/alerts.js';
+import { registerExtra } from './routes/extra.js';
+import { channelReady } from './sources/notify.js';
 
 const DealInput = z.object({
   buyer: z.string().trim().min(1).max(160),
@@ -43,10 +48,14 @@ export interface AppDeps {
   db: DB;
   demand?: DemandService;
   shipments?: ShipmentService;
+  trust?: TrustService;
+  prices?: PriceService;
+  alerts?: AlertService;
   serveWeb?: boolean;
 }
 
-export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), serveWeb = true }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, serveWeb = true }: AppDeps): Promise<FastifyInstance> {
+  alerts ??= new AlertService(db, shipments, prices);
   const app = Fastify({ logger: false, bodyLimit: 256 * 1024 });
   const cache = new Cache(db);
 
@@ -77,7 +86,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
     markets: MARKETS.map(({ iso3, iso2, name, port, asean }) => ({ iso3, iso2, name, port, asean })),
     ports: PORTS.map(({ code, name, country, lat, lon }) => ({ code, name, country, lat, lon })),
     steps: STEPS,
-    keys: { comtrade: Boolean(config.comtradeKey), terminal49: Boolean(config.terminal49Key) },
+    keys: { comtrade: Boolean(config.comtradeKey), terminal49: Boolean(config.terminal49Key), fred: Boolean(config.fredKey), telegram: channelReady('telegram'), whatsapp: channelReady('whatsapp') },
     passwordProtected: Boolean(config.appPassword),
   }));
 
@@ -245,8 +254,13 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
   });
 
   // ---------- data sources ----------
-  app.get('/api/sources', async () => ({ statuses: readStatuses(db), keys: { comtrade: Boolean(config.comtradeKey), terminal49: Boolean(config.terminal49Key) } }));
-  app.post('/api/sources/check', async () => ({ checks: await runChecks(db) }));
+  app.get('/api/sources', async () => ({
+    statuses: readStatuses(db),
+    keys: { comtrade: Boolean(config.comtradeKey), terminal49: Boolean(config.terminal49Key), fred: Boolean(config.fredKey), telegram: channelReady('telegram'), whatsapp: channelReady('whatsapp') },
+  }));
+  app.post('/api/sources/check', async () => ({ checks: await runChecks(db, { trust, prices }) }));
+
+  registerExtra(app, { db, trust, prices, alerts });
 
   app.get('/api/health', async () => ({ ok: true }));
 

@@ -9,6 +9,12 @@ import { fetchText } from '../lib/http.js';
 import { fetchRates } from '../sources/fx.js';
 import { checkKey } from '../sources/terminal49.js';
 import { recordStatus, type SourceId } from '../lib/status.js';
+import { fetchJson } from '../lib/http.js';
+import { lookupDomain } from '../sources/rdap.js';
+import { ACRA_DATASETS } from '../sources/acra.js';
+import { channelReady } from '../sources/notify.js';
+import type { TrustService } from './trust.js';
+import type { PriceService } from './prices.js';
 
 export interface Check {
   source: SourceId;
@@ -24,7 +30,7 @@ async function attempt(source: SourceId, fn: () => Promise<string>): Promise<Che
   }
 }
 
-export async function runChecks(db: DB | null): Promise<Check[]> {
+export async function runChecks(db: DB | null, svc: { trust?: TrustService; prices?: PriceService } = {}): Promise<Check[]> {
   const checks = await Promise.all([
     attempt('comtrade', async () => {
       const s = summarize(await fetchImports(702, '090111', 2023), 2023);
@@ -49,6 +55,55 @@ export async function runChecks(db: DB | null): Promise<Check[]> {
       const r = await checkKey();
       if (!r.ok) throw new Error(r.message);
       return r.message;
+    }),
+    ...(svc.trust
+      ? (['ofac', 'un'] as const).map((l) =>
+          attempt(l, async () => {
+            const r = await svc.trust!.listSize(l);
+            return `${r.size.toLocaleString('en-US')} names${r.fresh ? '' : " (the last good copy, because today's download failed)"}.`;
+          }),
+        )
+      : []),
+    attempt('acra', async () => {
+      const { status, json } = await fetchJson<{ success?: boolean; result?: { records?: unknown[] } }>(
+        `https://data.gov.sg/api/action/datastore_search?resource_id=${ACRA_DATASETS[0]}&limit=1`,
+        { source: 'Singapore company register', retries: 0 },
+      );
+      if (status !== 200 || json?.success !== true || !json.result?.records?.length) throw new Error(`data.gov.sg answered ${status}`);
+      return 'The Singapore register answered.';
+    }),
+    attempt('rdap', async () => {
+      const d = await lookupDomain('google.com');
+      if (!d.registered) throw new Error('The domain registry sent no dates');
+      return `Test lookup: google.com registered ${d.registered.slice(0, 10)}.`;
+    }),
+    ...(svc.prices
+      ? [
+          attempt('fred', async () => {
+            const r = await svc.prices!.forProduct('coffee');
+            if (!r.series.length) throw new Error(r.errors[0]?.message ?? 'No prices');
+            const a = r.series[0]!;
+            return `${a.label}: $${a.latestPerKg.toFixed(2)} per kg in ${a.latest.date.slice(0, 7)}.`;
+          }),
+        ]
+      : []),
+    attempt('telegram', async () => {
+      if (!channelReady('telegram')) throw new Error('Not set up. It is free: see the setup guide.');
+      const { json } = await fetchJson<{ ok?: boolean; result?: { username?: string }; description?: string }>(
+        `https://api.telegram.org/bot${config.telegramBotToken}/getMe`,
+        { source: 'Telegram', retries: 0 },
+      );
+      if (!json?.ok) throw new Error(json?.description ?? 'Telegram did not accept the bot token');
+      return `Bot @${json.result?.username ?? ''} is ready.`;
+    }),
+    attempt('whatsapp', async () => {
+      if (!channelReady('whatsapp')) throw new Error('Not set up. Meta charges per message: see the setup guide.');
+      const { status, json } = await fetchJson<{ display_phone_number?: string; error?: { message?: string } }>(
+        `https://graph.facebook.com/v21.0/${config.whatsappPhoneId}`,
+        { source: 'WhatsApp', retries: 0, headers: { Authorization: `Bearer ${config.whatsappToken}` } },
+      );
+      if (status !== 200) throw new Error(json?.error?.message ?? `Meta answered ${status}`);
+      return `Sending from ${json?.display_phone_number ?? 'your WhatsApp number'}.`;
     }),
   ]);
   if (db) for (const c of checks) recordStatus(db, c.source, c.ok, c.message);

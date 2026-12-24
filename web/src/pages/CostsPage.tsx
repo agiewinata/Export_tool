@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { DemandResponse, Rates, RulesResponse } from '../api';
+import type { DemandResponse, Rates, RulesResponse, Supplier } from '../api';
 import { ago, fmt, idr, money } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, Field, PageHead, SourceLine } from '../components/ui';
@@ -48,6 +48,8 @@ export function CostsPage() {
   const fx = useLoad<Rates>('/api/fx');
   const rules = useLoad<RulesResponse>(`/api/rules?product=${product}&market=${market}`);
   const demand = useLoad<DemandResponse>(`/api/demand?product=${product}`);
+  const suppliers = useLoad<{ suppliers: Supplier[] }>('/api/suppliers');
+  const mine = (suppliers.data?.suppliers ?? []).filter((s) => s.product === product && s.price_idr_kg > 0);
   const m = meta.markets.find((x) => x.iso3 === market)!;
   const p = meta.products.find((x) => x.id === product)!;
 
@@ -112,6 +114,14 @@ export function CostsPage() {
           </div>
           <div className="ph" style={{ paddingTop: 4 }}><h2>Your side, in rupiah</h2></div>
           <div className="form">
+            {mine.length > 0 && (
+              <Field label="Use a supplier's price" span>
+                <select value="" onChange={(e) => { const s = mine.find((x) => String(x.id) === e.target.value); if (s) setV((x) => ({ ...x, costIdrKg: s.price_idr_kg })); }}>
+                  <option value="">Pick a supplier</option>
+                  {mine.map((s) => <option key={s.id} value={s.id}>{s.name}{s.grade ? `, ${s.grade}` : ''}: Rp {fmt(s.price_idr_kg)} per kg</option>)}
+                </select>
+              </Field>
+            )}
             <Field label="What it costs you per kg (Rp)" hint="Buying, drying, sorting, packing"><input {...num('costIdrKg')} /></Field>
             <Field label="Export costs (Rp total)" hint="Trucking to port, papers, fees"><input {...num('exportIdr')} /></Field>
           </div>

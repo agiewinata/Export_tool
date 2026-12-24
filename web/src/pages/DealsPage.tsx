@@ -4,6 +4,11 @@ import { fmt, moneyShort } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Dialog, Field, Loading, PageHead } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { TrustPanel, VerdictPill } from '../components/TrustPanel';
+import type { Verdict } from '../api';
+
+const mailOf = (s: string) => s.match(/[^\s@·,;]+@[^\s@·,;]+\.[a-z]{2,}/i)?.[0] ?? '';
+const siteOf = (s: string) => s.replace(mailOf(s), '').match(/(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/[^\s·,;]*)?/i)?.[0] ?? '';
 
 export const STAGES = ['Found', 'Contacted', 'Samples sent', 'Negotiating', 'Won', 'Lost'];
 
@@ -12,6 +17,8 @@ const value = (d: Deal | DealInput) => d.tonnes * 1000 * d.price_usd_kg;
 export function DealsPage() {
   const { meta, toast } = useApp();
   const { data, error, loading, setData } = useLoad<{ deals: Deal[] }>('/api/deals');
+  const trust = useLoad<{ verdicts: Array<{ name: string; country: string; verdict: Verdict }> }>('/api/trust');
+  const verdictOf = (d: Deal) => trust.data?.verdicts.find((v) => v.name.trim().toLowerCase() === d.buyer.trim().toLowerCase() && v.country === d.buyer_country)?.verdict;
   const [editing, setEditing] = useState<Deal | 'new' | null>(null);
   const deals = data?.deals ?? [];
   const open = deals.filter((d) => d.stage < 4);
@@ -46,6 +53,7 @@ export function DealsPage() {
                 {col.map((d) => (
                   <article className="deal" key={d.id}>
                     <button className="dealname" onClick={() => setEditing(d)}>{d.buyer}</button>
+                    {verdictOf(d) && <span className="dealtrust"><VerdictPill v={verdictOf(d)!}>{verdictOf(d) === 'pass' ? 'Buyer check passed' : verdictOf(d) === 'fail' ? 'Buyer check failed' : 'Buyer check: look again'}</VerdictPill></span>}
                     <p>{meta.products.find((p) => p.id === d.product)?.name ?? d.product}{d.buyer_country ? `, ${meta.markets.find((m) => m.iso3 === d.buyer_country)?.name ?? d.buyer_country}` : ''}</p>
                     {d.next_step && <p className="nx">Next: {d.next_step}</p>}
                     <div className="mv">
@@ -67,6 +75,11 @@ export function DealsPage() {
           onSaved={(d) => { put(d); setEditing(null); }}
           onDeleted={(id) => { setData((x) => (x ? { deals: x.deals.filter((y) => y.id !== id) } : x)); setEditing(null); }}
         />
+        {editing && editing !== 'new' && (
+          <div className="dtrust">
+            <TrustPanel name={editing.buyer} country={editing.buyer_country} website={siteOf(editing.contact)} email={mailOf(editing.contact)} onResult={() => trust.reload()} />
+          </div>
+        )}
       </Dialog>
     </div>
   );
