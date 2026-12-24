@@ -26,8 +26,14 @@ const OPTIONAL = new Set(['terminal49', 'telegram', 'whatsapp']);
 const db = openDb(':memory:');
 const checks = await runChecks(db, { trust: new TrustService(db), prices: new PriceService(db) });
 let failed = 0;
+const lines: string[] = [];
 for (const c of checks) {
   if (!c.ok && !OPTIONAL.has(c.source)) failed++;
-  console.log(`${c.ok ? 'OK  ' : OPTIONAL.has(c.source) ? 'OFF ' : 'FAIL'}  ${NAMES[c.source] ?? c.source}: ${c.message}`);
+  lines.push(`${c.ok ? 'OK  ' : OPTIONAL.has(c.source) ? 'OFF ' : 'FAIL'}  ${NAMES[c.source] ?? c.source}: ${c.message}`);
+}
+console.log(lines.join('\n'));
+if (process.argv.includes('--github')) {
+  const esc = (s: string) => s.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  console.log(`::${failed ? 'error' : 'notice'} title=Data sources (${failed ? `${failed} failed` : 'all working'})::${esc(lines.join('\n'))}`);
 }
 process.exit(failed ? 1 : 0);

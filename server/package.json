@@ -10,7 +10,8 @@
     "start": "node --no-warnings=ExperimentalWarning dist/index.js",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "check:sources": "tsx src/checkSources.ts"
+    "check:sources": "tsx src/checkSources.ts",
+    "check:live": "tsx src/liveCheck.ts"
   },
   "dependencies": {
     "@fastify/static": "^8.2.0",

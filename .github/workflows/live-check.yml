@@ -1,0 +1,34 @@
+# Tests Muara and checks every live data source from GitHub's servers,
+# on each push, every day, and whenever you press "Run workflow".
+name: Live check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 1 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
+      - name: Every data source answers
+        run: npm run check:sources -- --github
+        continue-on-error: true
+      - name: Every live screen gets real data
+        run: npm run check:live -- --github
