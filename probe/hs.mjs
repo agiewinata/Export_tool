@@ -1,6 +1,6 @@
 // One look at the UN Comtrade HS code list. One ordinary download.
 const t = Date.now();
-const r = await fetch('https://comtradeapi.un.org/files/v1/app/reference/HS.json', { headers: { 'user-agent': 'Muara/1.0 (export platform; https://github.com/agiewinata/Export_tool)' } });
+const r = await fetch('https://comtradeapi.un.org/files/v1/app/reference/H6.json', { headers: { 'user-agent': 'Muara/1.0 (export platform; https://github.com/agiewinata/Export_tool)' } });
 const text = await r.text();
 console.log('status', r.status, 'bytes', text.length, 'ms', Date.now() - t, r.headers.get('content-type'), r.headers.get('last-modified'));
 const j = JSON.parse(text);
