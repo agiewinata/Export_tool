@@ -145,7 +145,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
 
   // ---------- busiest months for each market ----------
   app.get('/api/seasons', async (req, reply) => {
-    const { product } = z.object({ product: z.string() }).parse(req.query);
+    const { product } = z.object({ product: z.string().max(40) }).parse(req.query);
     const p = getProduct(product);
     const lang = langOf(req.headers['x-lang']);
     if (!p) return reply.code(404).send({ error: tr(lang, 'Unknown product') });
@@ -155,7 +155,7 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
 
   // ---------- companies registered in Singapore to trade the product ----------
   app.get('/api/buyers/registered', async (req, reply) => {
-    const { product } = z.object({ product: z.string() }).parse(req.query);
+    const { product } = z.object({ product: z.string().max(40) }).parse(req.query);
     const p = getProduct(product);
     const lang = langOf(req.headers['x-lang']);
     if (!p) return reply.code(404).send({ error: tr(lang, 'Unknown product') });

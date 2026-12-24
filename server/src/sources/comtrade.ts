@@ -3,7 +3,7 @@
 // Docs: https://comtradedeveloper.un.org
 
 import { config } from '../config.js';
-import { fetchJson, Queue, SourceError } from '../lib/http.js';
+import { fetchJson, ParallelQueue, Queue, SourceError } from '../lib/http.js';
 
 export interface ComtradeRecord {
   reporterCode: number;
@@ -45,6 +45,8 @@ export interface YearSummary {
 // The public preview allows about one call a second. Keep well under that.
 export const previewQueue = new Queue(1200);
 export const keyQueue = new Queue(250);
+/** Monthly questions take 13 to 58 seconds to answer, so three run at once, still starting no more than one every 1.5 seconds */
+export const monthQueue = new ParallelQueue(1500, 3);
 
 export function comtradeUrl(reporter: number | number[], hs: string, year: number, key = config.comtradeKey, flow: 'M' | 'X' = 'M', partners?: number[]): string {
   const q = `reporterCode=${Array.isArray(reporter) ? reporter.join(',') : reporter}&period=${year}&cmdCode=${hs}&flowCode=${flow}${partners?.length ? `&partnerCode=${partners.join(',')}` : ''}`;
@@ -151,7 +153,7 @@ export function summarize(records: ComtradeRecord[], year: number): YearSummary 
   const indo = indoRows.reduce((a, p) => a + (p.primaryValue ?? 0), 0);
   const indoKg = indoRows.reduce((a, p) => a + (p.netWgt && p.netWgt > 0 ? p.netWgt : 0), 0);
   // Price per kg for a supplier only when its weight was reported; tiny lots give odd prices, so they get none
-  const perKg = (v: number, kg: number | null | undefined) => (kg && kg >= 1000 && v > 0 ? v / kg : null);
+  const perKg = (v: number, kg: number | null | undefined) => (kg && kg >= 1000 && v > 0 && Number.isFinite(v / kg) ? v / kg : null);
   const top = partners
     .filter((p) => (p.primaryValue ?? 0) > 0)
     .sort((a, b) => (b.primaryValue ?? 0) - (a.primaryValue ?? 0))
@@ -206,14 +208,17 @@ export interface MonthFigure {
 }
 
 /** One month's imports for several countries, from the world and from Indonesia. Countries that haven't reported the month are left out. */
-export async function fetchMonth(reporters: number[], hs: string, period: string): Promise<Record<number, MonthFigure>> {
+/** `skip` is asked when the call is about to start; when it says yes, nothing is sent and null comes back */
+export async function fetchMonth(reporters: number[], hs: string, period: string, skip?: () => boolean): Promise<Record<number, MonthFigure> | null> {
   const key = config.comtradeKey;
   const url = comtradeMonthUrl(reporters, hs, period, key);
-  const queue = key ? keyQueue : previewQueue;
-  const { status, json, text } = await queue.run(() =>
-    // Monthly questions are slow on the free preview: 13 to 58 seconds each when measured on 24 Dec 2026
-    fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, timeoutMs: 90_000, retries: 1, retryWaitMs: 5000 }),
-  );
+  // Monthly questions are slow on the free preview: 13 to 58 seconds each when measured on 24 Dec 2026
+  const res = await monthQueue.run(async () => {
+    if (skip?.()) return null;
+    return fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, timeoutMs: 90_000, retries: 1, retryWaitMs: 5000 });
+  });
+  if (!res) return null;
+  const { status, json, text } = res;
   if (status === 401 || status === 403) throw new SourceError('UN Comtrade', 'The Comtrade key was refused. Check COMTRADE_KEY.', status);
   if (status === 429) throw new SourceError('UN Comtrade', 'UN Comtrade is limiting requests right now. Try again in a few minutes.', status);
   if (status === 400 || status === 404) return {};
@@ -224,14 +229,18 @@ export async function fetchMonth(reporters: number[], hs: string, period: string
 
 export function monthFigures(rows: ComtradeRecord[], hs: string, period: string): Record<number, MonthFigure> {
   const out: Record<number, MonthFigure> = {};
-  for (const r of rows) {
+  for (const r of rows.slice(0, 2000)) {
     if (r.flowCode !== 'M' || String(r.cmdCode) !== hs || String(r.period) !== period || !isTotalRow(r)) continue;
-    const v = r.primaryValue ?? r.cifvalue ?? 0;
-    const f = (out[r.reporterCode] ??= { valueUsd: 0, weightKg: null, indonesiaUsd: 0 });
-    if (r.partnerCode === 0) {
+    // Numbers from outside are checked before use: anything that isn't a sensible amount is dropped
+    const v = Number(r.primaryValue ?? r.cifvalue ?? 0);
+    const kg = Number(r.netWgt);
+    const rep = Number(r.reporterCode);
+    if (!Number.isFinite(v) || v < 0 || v > 1e13 || !Number.isInteger(rep)) continue;
+    const f = (out[rep] ??= { valueUsd: 0, weightKg: null, indonesiaUsd: 0 });
+    if (Number(r.partnerCode) === 0) {
       f.valueUsd = v;
-      f.weightKg = r.netWgt && r.netWgt > 0 ? Math.round(r.netWgt) : null;
-    } else if (r.partnerCode === 360) f.indonesiaUsd = v;
+      f.weightKg = Number.isFinite(kg) && kg > 0 ? Math.round(kg) : null;
+    } else if (Number(r.partnerCode) === 360) f.indonesiaUsd = v;
   }
   // A country that only reported its Indonesia row has no world total for the month: leave it out
   for (const k of Object.keys(out)) if (!(out[Number(k)]!.valueUsd > 0)) delete out[Number(k)];

@@ -89,3 +89,27 @@ export class Queue {
     return next;
   }
 }
+
+/**
+ * Starts tasks with a gap between starts, with up to `max` running at once. For sources that limit
+ * how often you may ask but take a long time to answer each question.
+ */
+export class ParallelQueue {
+  private active = 0;
+  private waiting: Array<() => void> = [];
+  private nextStart = 0;
+  constructor(public gapMs: number, public max: number) {}
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    while (this.active >= this.max) await new Promise<void>((r) => this.waiting.push(r));
+    this.active++;
+    const wait = Math.max(0, this.nextStart - Date.now());
+    this.nextStart = Math.max(Date.now(), this.nextStart) + this.gapMs;
+    if (wait) await sleep(wait);
+    try {
+      return await task();
+    } finally {
+      this.active--;
+      this.waiting.shift()?.();
+    }
+  }
+}

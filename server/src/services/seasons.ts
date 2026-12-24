@@ -10,6 +10,8 @@ import { recordStatus } from '../lib/status.js';
 
 /** Two years: enough for every calendar month twice, and about 15 minutes on the free preview */
 export const MONTHS_BACK = 24;
+/** How long to wait before asking again after a load had failures */
+export const RETRY_AFTER_MS = 10 * 60_000;
 
 export interface Season {
   iso3: string;
@@ -69,6 +71,8 @@ export class SeasonService {
   private cache: Cache;
   private running = new Map<string, Promise<void>>();
   private lastError = new Map<string, string>();
+  /** When a load last had failures. Asking again straight away would only hammer a service that is down. */
+  private failedAt = new Map<string, number>();
 
   constructor(private db: DB, private now: () => Date = () => new Date()) {
     this.cache = new Cache(db);
@@ -80,14 +84,22 @@ export class SeasonService {
 
   ensure(p: Product): void {
     if (this.running.has(p.id)) return;
+    if (Date.now() - (this.failedAt.get(p.id) ?? 0) < RETRY_AFTER_MS) return;
     const todo = periods(this.now()).filter((pd) => !this.cache.get(this.key(p.hs, pd))?.fresh);
     if (!todo.length) return;
     const reporters = MARKETS.map((m) => m.comtrade);
     const recent = new Set(periods(this.now(), 18));
     const job = (async () => {
-      for (const pd of todo) {
+      let failed = false;
+      let worked = 0;
+      let failures = 0;
+      // Three months are asked at once (see monthQueue), newest first
+      await Promise.all(todo.map(async (pd) => {
         try {
-          const figs = await fetchMonth(reporters, p.hs, pd);
+          // Three failures before any answer means UN Comtrade is down: skip the rest of this round
+          const figs = await fetchMonth(reporters, p.hs, pd, () => failures >= 3 && !worked);
+          if (!figs) return;
+          worked++;
           const any = Object.keys(figs).length > 0;
           // Recent months fill in as countries report; older ones rarely change
           this.cache.set(this.key(p.hs, pd), figs, recent.has(pd) ? (any ? 7 : 2) * DAY : 60 * DAY);
@@ -97,8 +109,12 @@ export class SeasonService {
           const msg = err instanceof Error ? err.message : String(err);
           this.lastError.set(p.id, msg);
           recordStatus(this.db, 'comtrade', false, msg);
+          failed = true;
+          failures++;
         }
-      }
+      }));
+      if (failed) this.failedAt.set(p.id, Date.now());
+      else this.failedAt.delete(p.id);
     })().finally(() => this.running.delete(p.id));
     this.running.set(p.id, job);
   }

@@ -130,6 +130,48 @@ Running `npm audit` found known problems in three libraries Muara uses:
 
 The newer zod fills in default values for fields left out of a change, which would have wiped them when saving an edit, such as marking a payment paid. I caught this with the browser tests and fixed it, and a test now checks that a change keeps the fields that weren't sent.
 
+## Second test: the three newest features (24 December 2026, evening)
+
+After supplier prices, busiest months and the Singapore traders list were added, I attacked those three the same way, on a test copy only. This time the test copy's outside sources were replaced with fakes that send poisoned data: code hidden in company names, a 5,000-letter street name, prices such as "Infinity", and a switch that makes every source fail. The real UN Comtrade and data.gov.sg were never attacked.
+
+### 15. Code hidden in data from the sources (checked, was safe)
+
+**The attack:** company names, addresses and activities from the register, and country codes from UN Comtrade, carried `<img onerror=…>` and `<script>`. I opened Demand and the Singapore traders list in a real browser and watched for anything running.
+
+**The result:** nothing ran. The text shows as plain text, and the security policy from point 4 had nothing to block.
+
+### 16. Huge or broken records from the register (medium)
+
+**The attack:** a record with a 5,000-letter street name, a made-up date, a company number full of code, and 3,000 records in one answer.
+
+**The fix:** every field is cut to a sensible length, dates and company numbers must look like real ones or are dropped, and Muara keeps at most 5,000 companies per product.
+
+**Proof:** "keeps register entries to a sensible size and count" in `server/test/round3.test.ts`.
+
+### 17. Nonsense numbers from UN Comtrade (low)
+
+**The attack:** values such as "abc", minus numbers, "Infinity" and impossibly large amounts.
+
+**The fix:** any figure that isn't an ordinary, sensible amount is dropped before it reaches a chart or a price.
+
+**Proof:** "ignores numbers from outside that make no sense" in the tests. In the repeat attack, all 30 prices shown were ordinary numbers.
+
+### 18. Hammering the sources while they are down (medium)
+
+**The attack:** with every source failing, I asked for Demand, the busiest months and the traders list every 1.5 seconds for 30 seconds. Before the fix, each request started a new round. The traders list alone would have kept asking data.gov.sg for about 27 minutes, with up to 5 tries for each of its 27 parts. Demand would have made about 180 calls. Services that are hammered like this can block your address.
+
+**The fix:** after a round with failures, Muara waits 10 minutes before asking again. Within a round, it stops early: after 3 register parts fail in a row, after 2 Demand countries fail in a row, or after 3 failed months with none working.
+
+**Proof:** "does not ask again every few seconds while a source is failing", "stops after three parts fail in a row" and "stops after a few failed calls" in the tests. In the repeat attack, a whole failed round came to 9 calls for Demand, 9 for the register and 12 for the monthly figures, then nothing more.
+
+### 19. A flood of requests (checked, was safe)
+
+300 requests at once for the busiest months and the traders list led to 51 calls to the outside services, one for each month and each part of the register, and no more.
+
+### 20. Odd product names and other websites (checked, was safe)
+
+Names such as `__proto__`, `../../etc/passwd` and a 10,000-letter name got a plain "not found" or "not valid" answer. The new lists keep the protections from points 2, 3 and 14: a forged address is refused, and other websites can't read the answers.
+
 ## What is left for you
 
 1. **Set a strong `APP_PASSWORD` before anyone else can reach Muara.** At least 10 characters. Four unrelated words, like `mango harbour violet tractor`, are strong and easy to type on a phone.

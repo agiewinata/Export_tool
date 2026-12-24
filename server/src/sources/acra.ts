@@ -90,14 +90,14 @@ export function toRecord(r: Raw, query: string[]): AcraRecord {
   };
 }
 
-async function get(url: string): Promise<Raw[]> {
+async function get(url: string, retries = 4): Promise<Raw[]> {
   return acraQueue.run(async () => {
     // data.gov.sg limits how often anyone can ask without a key, so wait and try again when it says so.
     // A free key from data.gov.sg (DATA_GOV_SG_KEY) raises the limit.
     const { status, json } = await fetchJson(url, {
       source: 'Singapore company register',
       timeoutMs: 30_000,
-      retries: 4,
+      retries,
       retryWaitMs: 4000,
       headers: config.dataGovSgKey ? { 'x-api-key': config.dataGovSgKey } : undefined,
     });
@@ -181,20 +181,27 @@ export interface RegisteredTrader {
 
 const LIVE = ['Live', 'Live Company'];
 
+/** Text from the register is cut to a sensible length, so an odd record can't bloat the app */
+const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) : s);
+
 export function toTrader(r: Raw): RegisteredTrader {
   const rec = toRecord(r, []);
   return {
-    uen: rec.uen,
-    name: rec.name,
-    type: rec.type,
-    registered: rec.registered,
-    address: rec.address,
-    postalCode: na(r.postal_code),
-    ssic: na(r.primary_ssic_code),
-    activity: na(r.primary_ssic_description),
-    ownWords: na(r.primary_user_described_activity),
+    // Singapore company numbers are 9 or 10 letters and digits; anything else is dropped
+    uen: /^[0-9A-Z]{9,10}$/i.test(rec.uen) ? rec.uen.toUpperCase() : '',
+    name: cut(rec.name, 200),
+    type: cut(rec.type, 80),
+    registered: /^\d{4}-\d{2}-\d{2}$/.test(rec.registered) ? rec.registered : '',
+    address: cut(rec.address, 400),
+    postalCode: cut(na(r.postal_code), 10),
+    ssic: cut(na(r.primary_ssic_code), 8),
+    activity: cut(na(r.primary_ssic_description), 160),
+    ownWords: cut(na(r.primary_user_described_activity), 300),
   };
 }
+
+/** The most companies Muara keeps for one product */
+export const MAX_TRADERS = 5000;
 
 /**
  * Every live company in the Singapore register whose main registered business is one of `codes`
@@ -204,20 +211,28 @@ export async function fetchRegisteredTraders(codes: string[]): Promise<{ traders
   const out: RegisteredTrader[] = [];
   let partsRead = 0;
   let partsFailed = 0;
+  let inARow = 0;
   for (const id of ACRA_DATASETS) {
     const filters = encodeURIComponent(JSON.stringify({ primary_ssic_code: codes, entity_status_description: LIVE }));
     try {
-      const rows = await get(`${BASE}?resource_id=${id}&filters=${filters}&limit=2000`);
-      for (const r of rows) out.push(toTrader(r));
+      const rows = await get(`${BASE}?resource_id=${id}&filters=${filters}&limit=2000`, 2);
+      for (const r of rows.slice(0, 2000)) if (out.length < MAX_TRADERS * 2) out.push(toTrader(r));
       partsRead++;
+      inARow = 0;
     } catch {
       partsFailed++;
+      // Three parts failing in a row means data.gov.sg is down or refusing: stop rather than keep asking
+      if (++inARow >= 3) {
+        partsFailed += ACRA_DATASETS.length - partsRead - partsFailed;
+        break;
+      }
     }
   }
   if (!partsRead) throw new SourceError('ACRA', 'The Singapore register could not be read right now. Try again in a few minutes.');
   const seen = new Set<string>();
   const traders = out
     .filter((t) => t.name && !seen.has(t.uen || t.name) && seen.add(t.uen || t.name))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .slice(0, MAX_TRADERS);
   return { traders, partsRead, partsFailed };
 }

@@ -6,6 +6,7 @@ import { Cache, DAY } from '../lib/cache.js';
 import { fetchRegisteredTraders, type RegisteredTrader } from '../sources/acra.js';
 import type { Product } from '../data/products.js';
 import { recordStatus } from '../lib/status.js';
+import { RETRY_AFTER_MS } from './seasons.js';
 
 export interface RegisteredList {
   traders: RegisteredTrader[];
@@ -18,6 +19,8 @@ export class RegisteredService {
   private cache: Cache;
   private running = new Map<string, Promise<void>>();
   private lastError = new Map<string, string>();
+  /** When the last read failed. Asking again straight away would only hammer a service that is down. */
+  private failedAt = new Map<string, number>();
 
   constructor(private db: DB, private fetcher = fetchRegisteredTraders) {
     this.cache = new Cache(db);
@@ -29,6 +32,7 @@ export class RegisteredService {
 
   ensure(p: Product): void {
     if (this.running.has(p.id) || this.cache.get(this.key(p))?.fresh) return;
+    if (Date.now() - (this.failedAt.get(p.id) ?? 0) < RETRY_AFTER_MS) return;
     const job = (async () => {
       try {
         const r = await this.fetcher(p.ssic);
@@ -36,9 +40,11 @@ export class RegisteredService {
         this.cache.set(this.key(p), { ...r, codes: p.ssic } satisfies RegisteredList, r.partsFailed ? 1 * DAY : 14 * DAY);
         recordStatus(this.db, 'acra', true, `Read the register for ${p.name}`);
         this.lastError.delete(p.id);
+        this.failedAt.delete(p.id);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         this.lastError.set(p.id, msg);
+        this.failedAt.set(p.id, Date.now());
         recordStatus(this.db, 'acra', false, msg);
       }
     })().finally(() => this.running.delete(p.id));

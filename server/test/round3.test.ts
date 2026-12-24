@@ -6,12 +6,15 @@ import { openDb } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 import { setFetch } from '../src/lib/http.js';
 import { getProduct } from '../src/data/products.js';
-import { summarize, monthFigures, previewQueue, type ComtradeRecord } from '../src/sources/comtrade.js';
+import { summarize, monthFigures, previewQueue, monthQueue, type ComtradeRecord } from '../src/sources/comtrade.js';
+import { ParallelQueue } from '../src/lib/http.js';
+import { DemandService } from '../src/services/demand.js';
 import { acraQueue, fetchRegisteredTraders, ACRA_DATASETS } from '../src/sources/acra.js';
 import { buildSeason, periods, SeasonService } from '../src/services/seasons.js';
 import { RegisteredService } from '../src/services/registered.js';
 
 previewQueue.gapMs = 0;
+monthQueue.gapMs = 0;
 acraQueue.gapMs = 0;
 const fx = (name: string) => readFileSync(resolve(__dirname, 'fixtures', name), 'utf8');
 
@@ -162,3 +165,115 @@ describe('companies registered in Singapore', () => {
 });
 
 beforeEach(() => setFetch((async () => new Response('offline', { status: 503 })) as typeof fetch));
+
+describe('speed and safety of the new features', () => {
+  it('runs up to three slow monthly questions at once, never more', async () => {
+    const q = new ParallelQueue(0, 3);
+    let now = 0;
+    let peak = 0;
+    await Promise.all(Array.from({ length: 10 }, () => q.run(async () => { now++; peak = Math.max(peak, now); await new Promise((r) => setTimeout(r, 20)); now--; })));
+    expect(peak).toBe(3);
+  });
+
+  it('spaces out the starts', async () => {
+    const q = new ParallelQueue(40, 5);
+    const starts: number[] = [];
+    await Promise.all(Array.from({ length: 4 }, () => q.run(async () => { starts.push(Date.now()); })));
+    for (let i = 1; i < starts.length; i++) expect(starts[i]! - starts[i - 1]!).toBeGreaterThanOrEqual(35);
+  });
+
+  it('does not ask again every few seconds while a source is failing', async () => {
+    let calls = 0;
+    setFetch((async () => { calls++; return new Response('refused', { status: 403 }); }) as typeof fetch);
+    const db = openDb(':memory:');
+    const p = getProduct('coffee')!;
+    const seasons = new SeasonService(db, () => new Date('2026-12-24T00:00:00Z'));
+    seasons.list(p);
+    await seasons.settle(p);
+    const after = calls;
+    expect(after).toBeLessThanOrEqual(6);
+    for (let i = 0; i < 5; i++) { seasons.list(p); await seasons.settle(p); }
+    expect(calls).toBe(after);
+    expect(seasons.list(p).error).toMatch(/Comtrade/);
+
+    calls = 0;
+    const reg = new RegisteredService(db);
+    reg.get(p);
+    await reg.settle(p);
+    const regAfter = calls;
+    for (let i = 0; i < 5; i++) { reg.get(p); await reg.settle(p); }
+    expect(calls).toBe(regAfter);
+
+    calls = 0;
+    const demand = new DemandService(db, () => new Date('2026-12-24T00:00:00Z'));
+    demand.list(p);
+    await demand.settle(p);
+    const demandAfter = calls;
+    for (let i = 0; i < 5; i++) { demand.list(p); await demand.settle(p); }
+    expect(calls).toBe(demandAfter);
+  });
+
+  it('ignores numbers from outside that make no sense', () => {
+    const base = { cmdCode: '090111', flowCode: 'M', partner2Code: 0, motCode: 0, customsCode: 'C00', period: '202512' };
+    const f = monthFigures([
+      { ...base, reporterCode: 458, partnerCode: 0, primaryValue: 'abc' as any, netWgt: 1 },
+      { ...base, reporterCode: 702, partnerCode: 0, primaryValue: -5, netWgt: 1 },
+      { ...base, reporterCode: 764, partnerCode: 0, primaryValue: 1e20, netWgt: 1 },
+      { ...base, reporterCode: '<b>' as any, partnerCode: 0, primaryValue: 100, netWgt: 1 },
+      { ...base, reporterCode: 704, partnerCode: 0, primaryValue: 100, netWgt: 'x' as any },
+    ] as ComtradeRecord[], '090111', '202512');
+    expect(f).toEqual({ 704: { valueUsd: 100, weightKg: null, indonesiaUsd: 0 } });
+  });
+
+  it('keeps register entries to a sensible size and count', async () => {
+    const huge = 'A'.repeat(1000);
+    let part = 0;
+    setFetch((async () => {
+      part++;
+      const records = Array.from({ length: 2100 }, (_, i) => ({ uen: `${String(part).padStart(3, "0")}${String(i).padStart(5, "0")}X`, entity_name: huge, primary_user_described_activity: huge, street_name: huge, primary_ssic_code: '46223', registration_incorporation_date: '<script>' }));
+      return new Response(JSON.stringify({ success: true, result: { records } }), { status: 200 });
+    }) as typeof fetch);
+    const r = await fetchRegisteredTraders(['46223']);
+    expect(r.traders.length).toBe(5000);
+    for (const t of r.traders.slice(0, 50)) {
+      expect(t.name.length).toBeLessThanOrEqual(200);
+      expect(t.ownWords.length).toBeLessThanOrEqual(300);
+      expect(t.address.length).toBeLessThanOrEqual(400);
+      expect(t.registered).toBe('');
+    }
+  });
+
+  it('refuses odd product names quickly', async () => {
+    const app = await buildApp({ db: openDb(':memory:'), serveWeb: false });
+    for (const q of ['__proto__', 'constructor', 'x'.repeat(5000), '../../etc/passwd']) {
+      for (const path of ['/api/seasons', '/api/buyers/registered']) {
+        const r = await app.inject(`${path}?product=${encodeURIComponent(q)}`);
+        expect([400, 404]).toContain(r.statusCode);
+      }
+    }
+    await app.close();
+  });
+});
+
+describe('the Singapore register when it is down', () => {
+  it('stops after three parts fail in a row instead of asking all 27', async () => {
+    let calls = 0;
+    setFetch((async () => { calls++; return new Response('refused', { status: 403 }); }) as typeof fetch);
+    await expect(fetchRegisteredTraders(['46223'])).rejects.toThrow(/could not be read/);
+    expect(calls).toBe(3);
+  });
+});
+
+describe('demand when UN Comtrade is down', () => {
+  it('stops after a few failed calls instead of asking for every country and year', async () => {
+    let calls = 0;
+    setFetch((async () => { calls++; return new Response('refused', { status: 403 }); }) as typeof fetch);
+    const demand = new DemandService(openDb(':memory:'), () => new Date('2026-12-24T00:00:00Z'));
+    const p = getProduct('coffee')!;
+    demand.list(p);
+    await demand.settle(p);
+    expect(calls).toBeLessThanOrEqual(4);
+    const r = demand.list(p);
+    expect(r.markets.every((m) => m.state === 'error')).toBe(true);
+  });
+});
