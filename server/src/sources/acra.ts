@@ -43,7 +43,7 @@ export const ACRA_LETTERS: Record<string, string> = {
 export function exactNames(name: string): string[] {
   const base = name.trim().toUpperCase().replace(/\s+/g, ' ');
   const bare = base.replace(/[ ,.]*(PTE\.? ?LTD\.?|PRIVATE LIMITED|LIMITED|LTD\.?|LLP|LLC)$/i, '').trim();
-  return [...new Set([base, bare, `${bare} PTE. LTD.`, `${bare} PTE LTD`, `${bare} LIMITED`, `${bare} PRIVATE LIMITED`])].filter(Boolean);
+  return [...new Set([base, bare, `${bare} PTE. LTD.`, `${bare} PTE LTD`, `${bare} LTD.`, `${bare} LTD`, `${bare} LIMITED`, `${bare} PRIVATE LIMITED`, `${bare} LLP`])].filter(Boolean);
 }
 export const acraQueue = new Queue(1000);
 

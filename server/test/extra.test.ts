@@ -375,6 +375,7 @@ describe('Singapore register lookup', () => {
     const { exactNames, searchAcra, ACRA_LETTERS } = await import('../src/sources/acra.js');
     expect(exactNames('Singapore Airlines Limited')).toEqual(expect.arrayContaining(['SINGAPORE AIRLINES LIMITED', 'SINGAPORE AIRLINES', 'SINGAPORE AIRLINES PTE. LTD.']));
     expect(exactNames('Example Roasters Pte. Ltd.')).toContain('EXAMPLE ROASTERS PTE LTD');
+    expect(exactNames('DBS Bank')).toContain('DBS BANK LTD.');
     const { setFetch } = await import('../src/lib/http.js');
     const asked: string[] = [];
     setFetch((async (url: string) => {
@@ -386,6 +387,18 @@ describe('Singapore register lookup', () => {
     expect(asked[0]).toContain(`resource_id=${ACRA_LETTERS.S}`);
     expect(asked[0]).toContain('"entity_name":["SINGAPORE AIRLINES LIMITED"');
     expect(r[0]).toMatchObject({ uen: '197200078R', score: 1 });
+    setFetch((...a) => fetch(...a));
+  });
+
+  it('prefers a live company over a closed one with the same name', async () => {
+    const { searchAcra, ACRA_LETTERS } = await import('../src/sources/acra.js');
+    const { setFetch } = await import('../src/lib/http.js');
+    setFetch((async () => new Response(JSON.stringify({ success: true, result: { records: [
+      { uen: '49413400C', entity_name: 'DBS BANK', entity_status_description: 'Terminated' },
+      { uen: '196800306E', entity_name: 'DBS BANK LTD.', entity_status_description: 'Live Company' },
+    ] } }))) as typeof fetch);
+    const r = await searchAcra('DBS Bank', ACRA_LETTERS);
+    expect(r[0]).toMatchObject({ uen: '196800306E', status: 'Live Company' });
     setFetch((...a) => fetch(...a));
   });
 });

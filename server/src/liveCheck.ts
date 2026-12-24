@@ -117,9 +117,10 @@ await step('Buyer check, Singapore register', async () => {
 });
 
 await step('Buyer check, Singapore register, a name typed without its ending', async () => {
+  // DBS BANK LTD. is live; an older business also called DBS BANK is terminated. The live one must win.
   const r = await get('/api/trust', { name: 'DBS Bank', country: 'SGP' });
   const reg = r.json.checks.find((c: any) => c.id === 'registry');
-  if (reg.verdict === 'unknown') throw new Error(reg.detail);
+  if (reg.verdict !== 'pass') throw new Error(`${reg.verdict}: ${reg.detail}`);
   return `${reg.verdict}: ${reg.detail}`;
 });
 
