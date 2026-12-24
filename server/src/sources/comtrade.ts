@@ -211,7 +211,8 @@ export async function fetchMonth(reporters: number[], hs: string, period: string
   const url = comtradeMonthUrl(reporters, hs, period, key);
   const queue = key ? keyQueue : previewQueue;
   const { status, json, text } = await queue.run(() =>
-    fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, retries: 3, retryWaitMs: 4000 }),
+    // Monthly questions are slow on the free preview: 13 to 58 seconds each when measured on 24 Dec 2026
+    fetchJson<ComtradeResponse>(url, { source: 'UN Comtrade', headers: key ? { 'Ocp-Apim-Subscription-Key': key } : {}, timeoutMs: 90_000, retries: 1, retryWaitMs: 5000 }),
   );
   if (status === 401 || status === 403) throw new SourceError('UN Comtrade', 'The Comtrade key was refused. Check COMTRADE_KEY.', status);
   if (status === 429) throw new SourceError('UN Comtrade', 'UN Comtrade is limiting requests right now. Try again in a few minutes.', status);

@@ -1,5 +1,5 @@
 // Which months each market buys the most, from monthly import figures on UN Comtrade.
-// One call per month covers all 15 markets, so three years take about 36 calls.
+// One call per month covers all 15 markets, so two years take 24 calls.
 
 import type { DB } from '../db.js';
 import { Cache, DAY } from '../lib/cache.js';
@@ -8,7 +8,8 @@ import { MARKETS } from '../data/countries.js';
 import type { Product } from '../data/products.js';
 import { recordStatus } from '../lib/status.js';
 
-export const MONTHS_BACK = 36;
+/** Two years: enough for every calendar month twice, and about 15 minutes on the free preview */
+export const MONTHS_BACK = 24;
 
 export interface Season {
   iso3: string;

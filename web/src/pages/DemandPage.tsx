@@ -189,7 +189,7 @@ function Months({ name, res, season, error }: { name: string; res: SeasonsRespon
     return (
       <>
         {head}
-        <p className="faint">{res.loading ? t('Loading month {n} of {total} from UN Comtrade.', { n: res.done, total: res.total }) : t('{market} has not reported monthly figures for this product in the last three years.', { market: name })}</p>
+        <p className="faint">{res.loading ? t('Loading month {n} of {total} from UN Comtrade. Monthly figures are slow to come, so the first load takes about 15 minutes. After that they are saved.', { n: res.done, total: res.total }) : t('{market} has not reported monthly figures for this product in the last two years.', { market: name })}</p>
       </>
     );
   }
@@ -226,7 +226,7 @@ function Months({ name, res, season, error }: { name: string; res: SeasonsRespon
       )}
       <p className="faint">
         {t('Averages of {n} months reported by {market}, {from} to {to}. Countries report months late, often by several months.', { n: s.months.length, market: name, from: periodName(s.months[0]!.period), to: periodName(s.latest!) })}
-        {res.loading ? ' ' + t('Still loading older months.') : ''}
+        {res.loading ? ' ' + t('Still loading month {n} of {total}.', { n: res.done, total: res.total }) : ''}
         {' '}<Ext href="https://comtradeplus.un.org/TradeFlow">{t('Open UN Comtrade')}</Ext>
       </p>
     </>

@@ -166,7 +166,7 @@ await step('Supplier prices, green coffee in Malaysia', async () => {
 await step('Busiest months, green coffee', async () => {
   const started = Date.now();
   let r = await get('/api/seasons?product=coffee');
-  while (r.json.loading && Date.now() - started < 8 * 60_000) {
+  while (r.json.loading && Date.now() - started < 12 * 60_000) {
     await new Promise((res) => setTimeout(res, 5000));
     r = await get('/api/seasons?product=coffee');
   }

@@ -92,15 +92,15 @@ describe('busiest months', () => {
     const p = getProduct('coffee')!;
     s.list(p);
     await s.settle(p);
-    expect(urls).toHaveLength(36);
+    expect(urls).toHaveLength(24);
     expect(new URL(urls[0]!).pathname).toContain('/C/M/HS');
     expect(new URL(urls[0]!).searchParams.get('reporterCode')!.split(',')).toHaveLength(15);
     const r = s.list(p);
     expect(r.loading).toBe(false);
-    expect(r.done).toBe(36);
+    expect(r.done).toBe(24);
     const mys = r.seasons.find((x) => x.iso3 === 'MYS')!;
     expect(mys.best[0]).toBe(10);
-    expect(mys.months).toHaveLength(36);
+    expect(mys.months).toHaveLength(24);
     expect(mys.months[0]!.indonesiaUsd).toBe(25);
     expect(r.seasons.find((x) => x.iso3 === 'SGP')!.months).toHaveLength(0);
   });
