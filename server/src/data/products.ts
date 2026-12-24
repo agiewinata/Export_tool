@@ -13,11 +13,17 @@ export interface Product {
   buyerTags: Array<Array<[string, string]>>;
   /** Short note shown on the Rules page for this product, if any */
   exportNote?: string;
+  /**
+   * Singapore activity codes (SSIC 2020) for companies whose main business is trading this product.
+   * From the SSIC 2020 list published by the Singapore Department of Statistics.
+   */
+  ssic: string[];
 }
 
 export const PRODUCTS: Product[] = [
   {
     id: 'coffee',
+    ssic: ['46223'], // coffee, cocoa and tea
     name: 'Green coffee',
     hs: '090111',
     hsLabel: 'Coffee, not roasted, not decaffeinated',
@@ -31,6 +37,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'rice',
+    ssic: ['46303'], // general groceries, including cereals and rice
     name: 'Rice',
     hs: '100630',
     hsLabel: 'Rice, semi-milled or wholly milled',
@@ -44,6 +51,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'mango',
+    ssic: ['46301', '46309'], // fruit and vegetables; other food including dried
     name: 'Mangoes, fresh or dried',
     hs: '080450',
     hsLabel: 'Guavas, mangoes and mangosteens, fresh or dried',
@@ -57,6 +65,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'cocoa',
+    ssic: ['46223'], // coffee, cocoa and tea
     name: 'Cocoa beans',
     hs: '180100',
     hsLabel: 'Cocoa beans, whole or broken, raw or roasted',
@@ -69,6 +78,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'pepper',
+    ssic: ['46222'], // pepper and other spices
     name: 'Black pepper',
     hs: '090411',
     hsLabel: 'Pepper, dried, neither crushed nor ground',
@@ -80,6 +90,7 @@ export const PRODUCTS: Product[] = [
   },
   {
     id: 'coconut',
+    ssic: ['46224'], // coconut
     name: 'Desiccated coconut',
     hs: '080111',
     hsLabel: 'Coconuts, desiccated',

@@ -19,6 +19,8 @@ import { seaRoute } from './data/sea.js';
 import { INDONESIA_RULES, MARKET_RULES, RULES_REVIEWED, type RuleItem } from './data/rules.js';
 import { tr, langOf } from './data/id.js';
 import { DemandService } from './services/demand.js';
+import { SeasonService } from './services/seasons.js';
+import { RegisteredService } from './services/registered.js';
 import { ShipmentService, ShipmentInput, STEPS } from './services/shipments.js';
 import { runChecks } from './services/health.js';
 import { fetchLatestTariff, type Tariff } from './sources/wits.js';
@@ -57,10 +59,12 @@ export interface AppDeps {
   trust?: TrustService;
   prices?: PriceService;
   alerts?: AlertService;
+  seasons?: SeasonService;
+  registered?: RegisteredService;
   serveWeb?: boolean;
 }
 
-export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, serveWeb = true }: AppDeps): Promise<FastifyInstance> {
+export async function buildApp({ db, demand = new DemandService(db), shipments = new ShipmentService(db), trust = new TrustService(db), prices = new PriceService(db), alerts, seasons = new SeasonService(db), registered = new RegisteredService(db), serveWeb = true }: AppDeps): Promise<FastifyInstance> {
   alerts ??= new AlertService(db, shipments, prices);
   // HTTPS when a certificate is given in .env (TLS_CERT and TLS_KEY), so the password can't be read on the way
   const https = config.tlsCert && config.tlsKey ? { key: readFileSync(config.tlsKey), cert: readFileSync(config.tlsCert) } : null;
@@ -137,6 +141,36 @@ export async function buildApp({ db, demand = new DemandService(db), shipments =
       latest: m.latest ? { ...m.latest, topPartnerNames: m.latest.topPartnerNames.map((t) => ({ ...t, name: tr(lang, t.name) })) } : m.latest,
     }));
     return { product: p.id, hs: p.hs, ...list, markets, source: 'UN Comtrade' };
+  });
+
+  // ---------- busiest months for each market ----------
+  app.get('/api/seasons', async (req, reply) => {
+    const { product } = z.object({ product: z.string().max(40) }).parse(req.query);
+    const p = getProduct(product);
+    const lang = langOf(req.headers['x-lang']);
+    if (!p) return reply.code(404).send({ error: tr(lang, 'Unknown product') });
+    const r = seasons.list(p);
+    return { product: p.id, hs: p.hs, ...r, error: r.error ? tr(lang, r.error) : '', source: 'UN Comtrade, monthly imports' };
+  });
+
+  // ---------- companies registered in Singapore to trade the product ----------
+  app.get('/api/buyers/registered', async (req, reply) => {
+    const { product } = z.object({ product: z.string().max(40) }).parse(req.query);
+    const p = getProduct(product);
+    const lang = langOf(req.headers['x-lang']);
+    if (!p) return reply.code(404).send({ error: tr(lang, 'Unknown product') });
+    const r = registered.get(p);
+    return {
+      product: p.id,
+      codes: p.ssic,
+      traders: r.list?.traders ?? [],
+      partsRead: r.list?.partsRead ?? 0,
+      partsFailed: r.list?.partsFailed ?? 0,
+      fetchedAt: r.fetchedAt,
+      loading: r.loading,
+      error: r.error ? tr(lang, r.error) : '',
+      source: 'ACRA, through data.gov.sg',
+    };
   });
 
   // ---------- rules ----------

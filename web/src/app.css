@@ -249,3 +249,11 @@ nav .n.badge{background:var(--late);color:#fff;border-radius:9px;padding:1px 7px
  .paper .phead{flex-wrap:wrap}
  .paper .phead h3{white-space:normal}
 }
+/* Supplier price table on Demand: compact rows, Indonesia picked out */
+table.sup td{height:40px}
+table.sup th:first-child,table.sup td:first-child{padding-left:0}
+table.sup th:last-child,table.sup td:last-child{padding-right:0}
+table.sup tr.me td{background:var(--accs);font-weight:600}
+table.sup tr.me td:first-child{box-shadow:inset 2px 0 0 var(--acc);padding-left:8px}
+.chart.months{height:auto;margin:4px 0 6px}
+.tabs.wfit{width:fit-content;margin-bottom:16px}

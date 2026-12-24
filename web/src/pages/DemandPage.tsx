@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { DemandResponse, MarketDemand } from '../api';
+import type { DemandResponse, MarketDemand, Season, SeasonsResponse } from '../api';
 import { ago, money, moneyShort, pct, tonnes } from '../format';
 import { useApp, useLoad } from '../state';
 import { Banner, Ext, Loading, PageHead, SourceLine } from '../components/ui';
-import { k, t } from '../i18n';
+import { k, locale, t } from '../i18n';
 
 type SortKey = 'value' | 'growth' | 'price' | 'share';
 
@@ -12,6 +12,8 @@ export function DemandPage() {
   const { meta, product, setMarket } = useApp();
   const nav = useNavigate();
   const { data, error } = useLoad<DemandResponse>(`/api/demand?product=${product}`, { pollMs: 4000, shouldPoll: (d) => d.loading });
+  // Monthly figures load after the yearly ones, in the background
+  const seasons = useLoad<SeasonsResponse>(data && !data.loading ? `/api/seasons?product=${product}` : null, { pollMs: 5000, shouldPoll: (d) => d.loading });
   const [sort, setSort] = useState<SortKey>('value');
   const [sel, setSel] = useState<string | null>(null);
   const p = meta.products.find((x) => x.id === product)!;
@@ -90,7 +92,7 @@ export function DemandPage() {
             </table>
           </div>
           {cur && cur.latest ? (
-            <MarketCard m={cur} onRules={() => { setMarket(cur.iso3); nav('/rules'); }} onBuyers={() => { setMarket(cur.iso3); nav('/buyers'); }} />
+            <MarketCard m={cur} seasons={seasons.data} seasonsError={seasons.error} onRules={() => { setMarket(cur.iso3); nav('/rules'); }} onBuyers={() => { setMarket(cur.iso3); nav('/buyers'); }} />
           ) : (
             <div className="panel side mute">{data.loading ? t('The first country shows here as soon as it loads.') : t('No country has figures for this product yet.')}</div>
           )}
@@ -103,7 +105,7 @@ export function DemandPage() {
   );
 }
 
-function MarketCard({ m, onRules, onBuyers }: { m: MarketDemand; onRules: () => void; onBuyers: () => void }) {
+function MarketCard({ m, seasons, seasonsError, onRules, onBuyers }: { m: MarketDemand; seasons: SeasonsResponse | null; seasonsError: string; onRules: () => void; onBuyers: () => void }) {
   const l = m.latest!;
   const f = m.forecast;
   return (
@@ -124,18 +126,111 @@ function MarketCard({ m, onRules, onBuyers }: { m: MarketDemand; onRules: () => 
         <p className="mute">{t('Not enough years to show a trend.')}</p>
       )}
       {m.mirror && <Mirror m={m} />}
-      <h3 className="mt">{t('Biggest suppliers')}</h3>
-      <ul className="checks">
-        {l.topPartnerNames.map((x) => (
-          <li key={x.name}><span>{x.name}</span><b>{pct(x.share)}</b></li>
-        ))}
-      </ul>
+      <Suppliers m={m} />
+      <Months name={m.name} res={seasons} season={seasons?.seasons.find((s) => s.iso3 === m.iso3) ?? null} error={seasonsError} />
       <div className="acts">
         <button className="btn" onClick={onRules}>{t('Rules for {market}', { market: m.name })}</button>
         <button className="btn s" onClick={onBuyers}>{t('Find buyers')}</button>
       </div>
       {m.sourceUrl && <p className="faint mt">{t('Checked {when}', { when: ago(m.fetchedAt) })}. <Ext href="https://comtradeplus.un.org/TradeFlow">{t('Open UN Comtrade')}</Ext></p>}
     </section>
+  );
+}
+
+/** Who else sells to this market, and the average price per kg each one got. Shows where Indonesia's price sits. */
+function Suppliers({ m }: { m: MarketDemand }) {
+  const l = m.latest!;
+  const rows = l.topPartnerNames;
+  const prices = rows.filter((x) => !x.isIndonesia).map((x) => x.pricePerKg).filter((p): p is number => typeof p === 'number');
+  const indo = l.indonesiaPricePerKg ?? null;
+  const mid: number | null = prices.length ? [...prices].sort((a, b) => a - b)[Math.floor(prices.length / 2)]! : null;
+  return (
+    <>
+      <h3 className="mt">{t('Biggest suppliers and their price')}</h3>
+      <table className="minw sup">
+        <thead><tr><th>{t('Supplier')}</th><th className="r">{t('Share')}</th><th className="r">{t('Price per kg')}</th></tr></thead>
+        <tbody>
+          {rows.map((x) => (
+            <tr key={x.name} className={x.isIndonesia ? 'me' : undefined}>
+              <td>{x.name}</td>
+              <td className="r">{pct(x.share)}</td>
+              <td className="r">{typeof x.pricePerKg === 'number' ? money(x.pricePerKg, 2) : '–'}</td>
+            </tr>
+          ))}
+          {indo !== null && !rows.some((x) => x.isIndonesia) && (
+            <tr className="me"><td>{t('Indonesia')}</td><td className="r">{pct(l.indonesiaShare, 1)}</td><td className="r">{money(indo, 2)}</td></tr>
+          )}
+        </tbody>
+      </table>
+      <p className="faint">
+        {indo !== null && mid !== null
+          ? indo < mid * 0.9
+            ? t('Indonesia sold here at {indo} a kg, below the middle price of the other big suppliers, {mid}. There may be room to ask more for better grades.', { indo: money(indo, 2), mid: money(mid, 2) })
+            : indo > mid * 1.1
+              ? t('Indonesia sold here at {indo} a kg, above the middle price of the other big suppliers, {mid}. Buyers here pay a premium for it, or buy a higher grade.', { indo: money(indo, 2), mid: money(mid, 2) })
+              : t('Indonesia sold here at {indo} a kg, close to the middle price of the other big suppliers, {mid}.', { indo: money(indo, 2), mid: money(mid, 2) })
+          : t('Indonesia has no price here for {year}: its weight was not reported or it sold too little.', { year: l.year })}
+        {' '}{t('Prices are averages of what {market} declared at its border in {year}, including shipping and insurance, across all grades.', { market: m.name, year: l.year })}
+      </p>
+    </>
+  );
+}
+
+const monthName = (m: number, style: 'long' | 'narrow' = 'long') => new Date(Date.UTC(2024, m - 1, 15)).toLocaleDateString(locale(), { month: style, timeZone: 'UTC' });
+const periodName = (p: string) => new Date(`${p}-15T00:00:00Z`).toLocaleDateString(locale(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
+
+/** Which months this market imports the most, from monthly figures. Helps time harvest, stock and shipping. */
+function Months({ name, res, season, error }: { name: string; res: SeasonsResponse | null; season: Season | null; error: string }) {
+  if (error && !res) return <p className="faint mt">{t('Monthly figures could not be loaded: {error}', { error })}</p>;
+  if (!res) return null;
+  const s = season;
+  const head = <h3 className="mt">{t('Busiest months')}</h3>;
+  if (!s || s.months.length === 0) {
+    return (
+      <>
+        {head}
+        <p className="faint">{res.loading ? t('Loading month {n} of {total} from UN Comtrade. Monthly figures are slow to come, so the first load takes about 15 minutes. After that they are saved.', { n: res.done, total: res.total }) : t('{market} has not reported monthly figures for this product in the last two years.', { market: name })}</p>
+      </>
+    );
+  }
+  const vals = s.byMonth.map((v) => v ?? 0);
+  const top = Math.max(1, ...vals);
+  const last12 = s.months.slice(-12);
+  const sum12 = last12.reduce((a, m) => a + m.valueUsd, 0);
+  const indo12 = last12.reduce((a, m) => a + m.indonesiaUsd, 0);
+  const W = 420, H = 120, padB = 20, bw = W / 12;
+  return (
+    <>
+      {head}
+      <svg className="chart months" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('Average imports in each month')}>
+        <line x1={0} x2={W} y1={H - padB} y2={H - padB} stroke="var(--line2)" />
+        {vals.map((v, i) => {
+          const h = ((H - padB - 8) * v) / top;
+          const busy = s.best.includes(i + 1);
+          return (
+            <g key={i}>
+              <rect x={i * bw + bw * 0.2} y={H - padB - h} width={bw * 0.6} height={h} rx={2} fill={busy ? 'var(--acc)' : s.byMonth[i] === null ? 'none' : 'var(--s3)'} />
+              <text x={i * bw + bw / 2} y={H - 5} textAnchor="middle" fontSize="11" fill={busy ? 'var(--ink)' : 'var(--ink3)'}>{monthName(i + 1, 'narrow')}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <p className="mute">
+        {s.best.length
+          ? t('{market} imports the most in {a}, {b} and {c}. In {a} it buys about {lift}% more than in an average month.', { market: name, a: monthName(s.best[0]!), b: monthName(s.best[1]!), c: monthName(s.best[2]!), lift: Math.round((s.peakLift ?? 0) * 100) })
+          : t('Not a full year of monthly figures yet, so busy months can\'t be named.')}
+        {s.quiet.length ? ' ' + t('The quietest months are {a}, {b} and {c}.', { a: monthName(s.quiet[0]!), b: monthName(s.quiet[1]!), c: monthName(s.quiet[2]!) }) : ''}
+      </p>
+      {last12.length >= 6 && sum12 > 0 && (
+        <p className="faint">{t('In the last {n} reported months Indonesia supplied {share} of what {market} bought.', { n: last12.length, share: pct(indo12 / sum12, indo12 / sum12 < 0.01 ? 1 : 0), market: name })}</p>
+      )}
+      <p className="faint">
+        {t('Averages of {n} months reported by {market}, {from} to {to}. Countries report months late, often by several months.', { n: s.months.length, market: name, from: periodName(s.months[0]!.period), to: periodName(s.latest!) })}
+        {res.loading ? ' ' + t('Still loading month {n} of {total}.', { n: res.done, total: res.total }) : ''}
+        {!res.loading && res.error && res.done < res.total ? ' ' + t('UN Comtrade did not answer for {n} months, so Muara asks again in 10 minutes.', { n: res.total - res.done }) : ''}
+        {' '}<Ext href="https://comtradeplus.un.org/TradeFlow">{t('Open UN Comtrade')}</Ext>
+      </p>
+    </>
   );
 }
 

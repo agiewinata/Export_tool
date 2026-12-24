@@ -90,7 +90,7 @@ describe('API', () => {
     expect(my.latest.year).toBe(2023);
     expect(my.series.map((s: any) => s.year)).toEqual([2019, 2020, 2021, 2022, 2023]);
     expect(my.growth).toBeCloseTo(1.32 / 1.24 - 1, 6);
-    expect(my.latest.topPartnerNames[0]).toEqual({ name: 'Indonesia', share: expect.any(Number) });
+    expect(my.latest.topPartnerNames[0]).toEqual({ name: 'Indonesia', share: expect.any(Number), pricePerKg: expect.any(Number), isIndonesia: true });
     expect(my.forecast.year).toBe(2024);
     const sg = j.markets.find((m: any) => m.iso3 === 'SGP');
     expect(sg.state).toBe('ready');

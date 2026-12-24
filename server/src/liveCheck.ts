@@ -153,6 +153,48 @@ await step('Demand, green coffee in 15 countries', async () => {
   return `${ready.length} of ${r.json.markets.length} countries loaded in ${Math.round((Date.now() - started) / 1000)} s. ${line(sg)}. ${line(my)}. Cross-check, ${mirror(sg)}; ${mirror(my)}`;
 });
 
+await step('Supplier prices, green coffee in Malaysia', async () => {
+  const r = await get('/api/demand?product=coffee');
+  const my = r.json.markets.find((m: any) => m.iso3 === 'MYS');
+  const sup = my?.latest?.topPartnerNames ?? [];
+  const priced = sup.filter((x: any) => typeof x.pricePerKg === 'number');
+  if (!priced.length) throw new Error('no supplier has a price per kg');
+  const indo = my.latest.indonesiaPricePerKg;
+  return `${priced.length} of ${sup.length} suppliers priced: ${priced.slice(0, 4).map((x: any) => `${x.name} $${x.pricePerKg.toFixed(2)}/kg`).join(', ')}. Indonesia $${indo?.toFixed(2) ?? 'none'}/kg (${my.latest.year})`;
+});
+
+await step('Busiest months, green coffee', async () => {
+  const started = Date.now();
+  let r = await get('/api/seasons?product=coffee');
+  while (r.json.loading && Date.now() - started < 12 * 60_000) {
+    await new Promise((res) => setTimeout(res, 5000));
+    r = await get('/api/seasons?product=coffee');
+  }
+  if (r.json.error && !r.json.seasons.some((s: any) => s.months.length)) throw new Error(r.json.error);
+  const withMonths = r.json.seasons.filter((s: any) => s.months.length);
+  if (!withMonths.length) throw new Error('no country has monthly figures');
+  const mon = (n: number) => new Date(Date.UTC(2024, n - 1, 15)).toLocaleDateString('en-GB', { month: 'short' });
+  const one = (iso: string) => {
+    const s = r.json.seasons.find((x: any) => x.iso3 === iso);
+    return s?.months.length ? `${iso} ${s.months.length} months to ${s.latest}, busiest ${s.best.map(mon).join(', ') || 'not a full year'}` : `${iso} no monthly figures`;
+  };
+  return `${r.json.done} of ${r.json.total} months read in ${Math.round((Date.now() - started) / 1000)} s, ${withMonths.length} countries with figures. ${one('MYS')}. ${one('SGP')}${r.json.error ? `. Last error: ${r.json.error}` : ''}`;
+});
+
+await step('Registered traders in Singapore, coffee', async () => {
+  const started = Date.now();
+  let r = await get('/api/buyers/registered?product=coffee');
+  while (r.json.loading && Date.now() - started < 6 * 60_000) {
+    await new Promise((res) => setTimeout(res, 5000));
+    r = await get('/api/buyers/registered?product=coffee');
+  }
+  if (!r.json.traders.length) throw new Error(r.json.error || 'no company found');
+  const ex = r.json.traders.slice(0, 3).map((x: any) => `${x.name} (UEN ${x.uen}, since ${x.registered.slice(0, 4)})`).join(', ');
+  const odd = r.json.traders.filter((x: any) => x.ssic !== '46223').length;
+  if (odd) throw new Error(`${odd} companies came back with another activity code`);
+  return `${r.json.traders.length} live companies with activity 46223, ${r.json.partsRead} of 27 parts read${r.json.partsFailed ? `, ${r.json.partsFailed} failed` : ''} in ${Math.round((Date.now() - started) / 1000)} s. For example ${ex}`;
+});
+
 await app.close();
 if (github) console.log(`::${failed ? 'error' : 'notice'} title=Live check (${failed ? `${failed} failed` : 'all live'})::${ghEscape(lines.join('\n'))}`);
 console.log(failed ? `\n${failed} check(s) failed` : '\nEvery live check worked');

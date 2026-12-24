@@ -264,6 +264,8 @@ export const ID: Record<string, string> = {
   'No domain registry answers for this ending, or the domain does not exist.': 'Tidak ada pengelola domain yang menjawab untuk akhiran ini, atau domainnya tidak ada.',
   'Every check passed.': 'Semua pengecekan lolos.',
   '{pass} of {total} checks passed. Look at the {rest} marked below before you ship.': '{pass} dari {total} pengecekan lolos. Periksa {rest} yang ditandai di bawah sebelum mengirim.',
+  'The Singapore register could not be read right now. Try again in a few minutes.': 'Daftar perusahaan Singapura tidak dapat dibaca sekarang. Coba lagi beberapa menit lagi.',
+  'UN Comtrade is limiting requests right now. Try again in a few minutes.': 'UN Comtrade sedang membatasi permintaan. Coba lagi beberapa menit lagi.',
 };
 
 export type Lang = 'en' | 'id';

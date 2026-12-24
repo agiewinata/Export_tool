@@ -10,10 +10,10 @@ Starts with green coffee to Singapore and Malaysia. It also covers rice, mango, 
 
 | Screen | Where the data comes from | Needs |
 | --- | --- | --- |
-| **Demand** | UN Comtrade, each country's official import figures (value, weight, suppliers), with a trend estimate for next year | Nothing. A free key makes the first load faster |
+| **Demand** | UN Comtrade, each country's official import figures (value, weight, suppliers), with a trend estimate for next year. Each big supplier's price per kg, so you can see where Indonesia's price sits. The busiest and quietest months, from three years of monthly figures | Nothing. A free key makes the first load faster |
 | **World prices** | IMF benchmark prices for arabica, robusta, cocoa and rice, through FRED, monthly | Nothing. A free FRED key is optional |
 | **Rules** | Import tariff live from the World Bank (WITS). Papers checklist written by hand from each agency's site, with links and a review date | Nothing |
-| **Buyers** | OpenStreetMap: roasters, wholesalers, importers and shops with their published contact details | Nothing |
+| **Buyers** | OpenStreetMap: roasters, wholesalers, importers and shops with their published contact details. For Singapore, also every live company in the ACRA register whose main business is trading the product (by its SSIC activity code), with company number, address and start date | Nothing |
 | **Buyer check** | US Treasury OFAC and UN Security Council sanctions lists (downloaded once a day and searched on your computer), Singapore's company register (ACRA on data.gov.sg), website age from RDAP domain records, and scam signs in the email address | Nothing |
 | **Map and Tracking** | Terminal49 asks the shipping line for status, arrival date and vessel. Live ship positions come from Terminal49's Routing Data add-on | A Terminal49 key (paid) |
 | **Payments** | Your own deposits and balances, with rupiah value from Frankfurter | Nothing |

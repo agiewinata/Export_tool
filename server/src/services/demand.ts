@@ -7,12 +7,15 @@ import { MARKETS, type Market } from '../data/countries.js';
 import type { Product } from '../data/products.js';
 import { recordStatus } from '../lib/status.js';
 
+/** How long to wait before asking again after a load had failures */
+const RETRY_AFTER_MS = 10 * 60_000;
+
 export interface MarketDemand {
   iso3: string;
   name: string;
   state: 'ready' | 'loading' | 'nodata' | 'error';
   message?: string;
-  latest?: YearSummary & { topPartnerNames: Array<{ name: string; share: number }> };
+  latest?: YearSummary & { topPartnerNames: Array<{ name: string; share: number; pricePerKg: number | null; isIndonesia: boolean }> };
   growth?: number | null;
   series?: Array<{ year: number; valueUsd: number; pricePerKg: number | null }>;
   forecast?: Forecast | null;
@@ -30,13 +33,16 @@ export class DemandService {
   private cache: Cache;
   private running = new Map<string, Promise<void>>();
   private errors = new Map<string, string>();
+  /** When a load last had failures, so polling doesn't start a new round of calls every few seconds */
+  private failedAt = new Map<string, number>();
 
   constructor(private db: DB, private now: () => Date = () => new Date()) {
     this.cache = new Cache(db);
   }
 
   private yearKey(m: Market, hs: string, year: number) {
-    return `comtrade:${m.comtrade}:${hs}:${year}`;
+    // v2: suppliers carry their weight and price per kg
+    return `comtrade2:${m.comtrade}:${hs}:${year}`;
   }
 
   /** One year, cached. Years with data are kept 14 days, empty years 3 days. */
@@ -73,7 +79,7 @@ export class DemandService {
   }
 
   private resultKey(m: Market, hs: string) {
-    return `demand:${m.iso3}:${hs}`;
+    return `demand2:${m.iso3}:${hs}`;
   }
 
   private async build(m: Market, p: Product): Promise<void> {
@@ -98,7 +104,7 @@ export class DemandService {
       state: 'ready',
       latest: {
         ...latest,
-        topPartnerNames: latest.topPartners.map((t) => ({ name: PARTNER_NAMES[t.code] ?? `Code ${t.code}`, share: t.share })),
+        topPartnerNames: latest.topPartners.map((t) => ({ name: PARTNER_NAMES[t.code] ?? `Code ${t.code}`, share: t.share, pricePerKg: t.pricePerKg, isIndonesia: t.code === INDONESIA_COMTRADE })),
       },
       growth: prev ? latest.valueUsd / prev.valueUsd - 1 : null,
       series: series.map((s) => ({ year: s.year, valueUsd: s.valueUsd, pricePerKg: s.pricePerKg })),
@@ -134,6 +140,8 @@ export class DemandService {
           recordStatus(this.db, 'comtrade', true, `Last call worked (${group.map((m) => m.name).join(', ')}, ${year})`);
         } catch (err) {
           recordStatus(this.db, 'comtrade', false, err instanceof Error ? err.message : String(err));
+          // The service is failing: leave the rest to build(), which stops after two countries fail
+          return;
         }
       }
     }
@@ -142,18 +150,32 @@ export class DemandService {
   /** Starts loading every market that is not cached yet: their years in a few shared calls, then each market. */
   ensure(p: Product): void {
     if (this.running.has(p.id)) return;
+    if (Date.now() - (this.failedAt.get(p.id) ?? 0) < RETRY_AFTER_MS) return;
     const todo = MARKETS.filter((m) => !this.cache.get(this.resultKey(m, p.hs))?.fresh);
     if (!todo.length) return;
     const job = (async () => {
       if (todo.length > 1) await this.prefetch(todo, p.hs);
+      let failed = false;
+      let inARow = 0;
       for (const m of todo) {
+        // Two countries failing in a row means UN Comtrade is down or refusing: stop this round
+        // and mark the rest, rather than ask for every year of every country
+        if (inARow >= 2) {
+          this.errors.set(`${m.iso3}:${p.hs}`, this.errors.get(`${todo[0]!.iso3}:${p.hs}`) ?? 'UN Comtrade did not answer.');
+          continue;
+        }
         try {
           await this.build(m, p);
           this.errors.delete(`${m.iso3}:${p.hs}`);
+          inARow = 0;
         } catch (err) {
           this.errors.set(`${m.iso3}:${p.hs}`, err instanceof Error ? err.message : String(err));
+          failed = true;
+          inARow++;
         }
       }
+      if (failed) this.failedAt.set(p.id, Date.now());
+      else this.failedAt.delete(p.id);
     })().finally(() => this.running.delete(p.id));
     this.running.set(p.id, job);
   }
