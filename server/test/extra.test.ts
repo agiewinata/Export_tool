@@ -369,3 +369,23 @@ describe('accuracy cross-checks', () => {
     expect(render(d, 'id')).toBe('Jatuh tempo pada 17 Agu 2026.');
   });
 });
+
+describe('Singapore register lookup', () => {
+  it('asks for the exact registered name first, with the usual endings', async () => {
+    const { exactNames, searchAcra, ACRA_LETTERS } = await import('../src/sources/acra.js');
+    expect(exactNames('Singapore Airlines Limited')).toEqual(expect.arrayContaining(['SINGAPORE AIRLINES LIMITED', 'SINGAPORE AIRLINES', 'SINGAPORE AIRLINES PTE. LTD.']));
+    expect(exactNames('Example Roasters Pte. Ltd.')).toContain('EXAMPLE ROASTERS PTE LTD');
+    const { setFetch } = await import('../src/lib/http.js');
+    const asked: string[] = [];
+    setFetch((async (url: string) => {
+      asked.push(decodeURIComponent(String(url)));
+      return new Response(JSON.stringify({ success: true, result: { records: [{ uen: '197200078R', entity_name: 'SINGAPORE AIRLINES LIMITED', entity_status_description: 'Live Company', entity_type_description: 'Local Company', registration_incorporation_date: '1972-01-28' }] } }));
+    }) as typeof fetch);
+    const r = await searchAcra('Singapore Airlines Limited', ACRA_LETTERS);
+    expect(asked).toHaveLength(1); // found by exact name, no text search needed
+    expect(asked[0]).toContain(`resource_id=${ACRA_LETTERS.S}`);
+    expect(asked[0]).toContain('"entity_name":["SINGAPORE AIRLINES LIMITED"');
+    expect(r[0]).toMatchObject({ uen: '197200078R', score: 1 });
+    setFetch((...a) => fetch(...a));
+  });
+});

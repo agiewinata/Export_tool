@@ -7,7 +7,8 @@ import type { DB } from '../db.js';
 import { Cache, DAY } from '../lib/cache.js';
 import { recordStatus } from '../lib/status.js';
 import { fetchOfac, fetchUn, normalize, SanctionsIndex, type ListedParty, type SanctionHit } from '../sources/sanctions.js';
-import { buildLetterMap, searchAcra, type AcraRecord } from '../sources/acra.js';
+import { ACRA_LETTERS, buildLetterMap, searchAcra, type AcraRecord } from '../sources/acra.js';
+import { SourceError } from '../lib/http.js';
 import { domainOf, lookupDomain, type DomainInfo } from '../sources/rdap.js';
 import { msg as mk, render, type Msg, type Var } from '../lib/msg.js';
 import { tr, type Lang } from '../data/id.js';
@@ -122,8 +123,16 @@ export class TrustService {
     }
     const meta = { id: 'registry' as const, label: 'Singapore company register (ACRA)', source: 'ACRA via data.gov.sg', sourceUrl: 'https://data.gov.sg/dataset/acra-information-on-corporate-entities' };
     try {
-      const map = (await this.cache.remember<Record<string, string>>('acra:letters', 30 * DAY, buildLetterMap)).value;
-      const found = await searchAcra(name, map);
+      // The letter map read on the live check; work it out again only if data.gov.sg no longer knows a dataset
+      const rebuilt = this.cache.get<Record<string, string>>('acra:letters')?.value;
+      let found: AcraRecord[];
+      try {
+        found = await searchAcra(name, rebuilt ?? ACRA_LETTERS);
+      } catch (err) {
+        if (!(err instanceof SourceError) || err.status !== 404) throw err;
+        const map = (await this.cache.remember<Record<string, string>>('acra:letters', 30 * DAY, buildLetterMap)).value;
+        found = await searchAcra(name, map);
+      }
       recordStatus(this.db, 'acra', true, 'Last search worked');
       const best = found[0];
       if (!best) return { ...meta, verdict: 'warn', companies: [], ...say('No company with this name in the Singapore register. Ask for their UEN (company number), or check that the name is spelled the way they registered it.') };

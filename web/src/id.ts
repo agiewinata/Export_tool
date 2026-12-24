@@ -576,6 +576,8 @@ export const ID: Record<string, string> = {
   '{buyer} failed the buyer check. Look at the check on Deals or Buyers before you send anything.': '{buyer} gagal dalam cek pembeli. Lihat hasil cek di Transaksi atau Pembeli sebelum mengirim apa pun.',
   '{buyer} has not had a buyer check yet. You can run one from Deals or Buyers.': '{buyer} belum pernah dicek. Anda bisa mengeceknya dari Transaksi atau Pembeli.',
   '{from} to {to}': '{from} ke {to}',
+  '{host} is up and has free slots.': '{host} aktif dan masih punya slot kosong.',
+  '{host} is up.': '{host} aktif.',
   '{label} per kg over the last {n} months, from {a} to {b}': '{label} per kg selama {n} bulan terakhir, dari {a} menjadi {b}',
   '{market} paid an average of {price} per kg for its imports in {year}, before tariff and freight.': '{market} membayar rata-rata {price} per kg untuk impornya pada {year}, sebelum bea masuk dan ongkos kapal.',
   '{market} reports buying from Indonesia': 'Menurut {market}, dibeli dari Indonesia',

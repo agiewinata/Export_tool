@@ -112,8 +112,15 @@ await step('Buyer check, Singapore register', async () => {
   const reg = r.json.checks.find((c: any) => c.id === 'registry');
   const letters = db.prepare("SELECT value FROM cache WHERE key = 'acra:letters'").get() as { value: string } | undefined;
   if (letters) console.log(`ACRA letter map: ${letters.value}`);
+  if (reg.verdict !== 'pass') throw new Error(`${reg.verdict}: ${reg.detail}`);
+  return `${reg.verdict}: ${reg.detail}${letters ? ` Letter map was rebuilt: ${letters.value}` : ''}`;
+});
+
+await step('Buyer check, Singapore register, a name typed without its ending', async () => {
+  const r = await get('/api/trust', { name: 'DBS Bank', country: 'SGP' });
+  const reg = r.json.checks.find((c: any) => c.id === 'registry');
   if (reg.verdict === 'unknown') throw new Error(reg.detail);
-  return `${reg.verdict}: ${reg.detail}${letters ? ` Letter map: ${letters.value}` : ''}`;
+  return `${reg.verdict}: ${reg.detail}`;
 });
 
 await step('Sea route', async () => {

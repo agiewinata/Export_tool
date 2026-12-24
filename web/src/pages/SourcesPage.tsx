@@ -29,6 +29,8 @@ function statusMsg(m: string): string {
     [/^Last call worked \((.+), (\d{4})\)$/, 'Last call worked ({market}, {year})'],
     [/^Last download worked, ([\d,]+) names$/, 'Last download worked, {n} names'],
     [/^([\d,]+) names\.$/, '{n} names.'],
+    [/^(\S+) is up and has free slots\.$/, '{host} is up and has free slots.'],
+    [/^(\S+) is up\.$/, '{host} is up.'],
     [/^Rates from (\S+): 1 USD = Rp ([\d,]+)\. (\S+) gives Rp ([\d,]+), ([\d.]+)% apart\.$/, 'Rates from {date}: 1 USD = Rp {rate}. {source} gives Rp {rate2}, {gap}% apart.'],
   ];
   for (const [re, tpl] of rules) {

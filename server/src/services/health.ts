@@ -7,6 +7,7 @@ import { fetchImports, summarize } from '../sources/comtrade.js';
 import { fetchTariffYear } from '../sources/wits.js';
 import { fetchText } from '../lib/http.js';
 import { fetchCheck, fetchRates, rateGap } from '../sources/fx.js';
+import { OVERPASS_ENDPOINTS } from '../sources/overpass.js';
 import { checkKey } from '../sources/terminal49.js';
 import { recordStatus, type SourceId } from '../lib/status.js';
 import { fetchJson } from '../lib/http.js';
@@ -43,9 +44,19 @@ export async function runChecks(db: DB | null, svc: { trust?: TrustService; pric
       return `Test call: Malaysia's tariff on green coffee in 2020 was ${t.rate}%.`;
     }),
     attempt('overpass', async () => {
-      const { status, text } = await fetchText('https://overpass-api.de/api/status', { source: 'OpenStreetMap', retries: 0 });
-      if (status !== 200) throw new Error(`Overpass answered ${status}`);
-      return /slots? available|Rate limit/i.test(text) ? 'Overpass is up.' : 'Overpass answered.';
+      // The buyer finder tries each public Overpass server in turn, so one of them answering is enough
+      const tried: string[] = [];
+      for (const url of OVERPASS_ENDPOINTS) {
+        const host = new URL(url).host;
+        try {
+          const { status, text } = await fetchText(url.replace(/interpreter$/, 'status'), { source: 'OpenStreetMap', retries: 0, timeoutMs: 15_000 });
+          if (status === 200) return `${host} is up${/slots? available/i.test(text) ? ' and has free slots' : ''}.`;
+          tried.push(`${host} answered ${status}`);
+        } catch (err) {
+          tried.push(`${host}: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+      throw new Error(`No Overpass server answered (${tried.join('; ')})`);
     }),
     attempt('fx', async () => {
       const r = await fetchRates();
